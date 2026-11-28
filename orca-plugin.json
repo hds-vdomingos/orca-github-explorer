@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "github-explorer",
   "name": "GitHub Explorer",
-  "version": "0.7.14",
+  "version": "0.7.15",
   "description": "Switch worktrees and GitHub Explorer follows. Check recent CI runs, browse open PRs, and copy issue context for your coding agent from Orca’s sidebar.",
   "engines": {
     "orca": ">=1.4.246"

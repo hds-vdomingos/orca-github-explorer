@@ -83,17 +83,21 @@ export class GitHubService {
             title: row.title
         }));
     }
-    async listRepoPullRequests(ref, page = 1, perPage = 100) {
+    async listRepoPullRequests(ref, page = 1, perPage = 100, bodies) {
         const res = await this.request(`/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/pulls?state=open&per_page=${perPage}&page=${page}`);
         const data = (await res.json());
+        if (bodies) {
+            for (const row of data)
+                bodies[row.number] = row.body ?? '';
+        }
         const items = data.map((row) => mapPullRequestSummary(row, ref));
         return { items, nextCursor: parseLinkNext(res.headers.get('link')) };
     }
-    async listRepoPullRequestsUpTo(ref, maxItems) {
+    async listRepoPullRequestsUpTo(ref, maxItems, bodies) {
         const out = [];
         let page = 1;
         while (out.length < maxItems) {
-            const batch = await this.listRepoPullRequests(ref, page);
+            const batch = await this.listRepoPullRequests(ref, page, 100, bodies);
             if (!batch.items.length)
                 break;
             out.push(...batch.items);
@@ -112,21 +116,24 @@ export class GitHubService {
             baseBranch: pr.base.ref
         };
     }
-    async listRepoIssues(ref, page = 1, perPage = 100) {
+    async listRepoIssues(ref, page = 1, perPage = 100, bodies) {
         const res = await this.request(`/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/issues?state=open&per_page=${perPage}&page=${page}`);
         const data = (await res.json());
+        if (bodies) {
+            for (const row of data)
+                if (!('pull_request' in row))
+                    bodies[row.number] = row.body ?? '';
+        }
         const items = data
             .filter((row) => row.pull_request === undefined)
             .map((row) => mapIssueSummary(row, ref));
         return { items, nextCursor: parseLinkNext(res.headers.get('link')) };
     }
-    async listRepoIssuesUpTo(ref, maxItems) {
+    async listRepoIssuesUpTo(ref, maxItems, bodies) {
         const out = [];
         let page = 1;
         while (out.length < maxItems) {
-            const batch = await this.listRepoIssues(ref, page);
-            if (!batch.items.length)
-                break;
+            const batch = await this.listRepoIssues(ref, page, 100, bodies);
             out.push(...batch.items);
             if (!batch.nextCursor)
                 break;

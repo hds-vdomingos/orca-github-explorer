@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.7.15 · 2026-11-28
+
+- Restore local snapshots for the three most recently refreshed repositories, scoped to the GitHub credential.
+- Show fresh lists before fetching discussion and job details. Revalidate GitHub list pages with ETags and reuse unchanged issue context and completed job details.
+
 ## 0.7.14 · 2026-11-28
 
 - Scope sidebar data to the focused worktree and hide cached data from the previous repository on a switch.

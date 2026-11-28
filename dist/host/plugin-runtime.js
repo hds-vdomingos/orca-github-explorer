@@ -1,10 +1,11 @@
 import { dirname, join } from 'node:path';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { buildIssueContextMarkdown } from '../domain/context-builder.js';
 import { parseIssueRefParams } from '../domain/issue-ref.js';
 import { createRelationshipStore } from '../domain/relationships.js';
-import { GitHubService } from '../github/client.js';
+import { conditionalListFetch } from '../github/list-cache.js';
+import { GitHubService, GitHubError } from '../github/client.js';
 import { parseGitHubSlugFromRemote } from '../github/remote-slug.js';
 import { resolveActiveRepo, sameRepoPath } from './active-repo.js';
 import { TOKEN_KEY, resolveGitHubToken } from './gh-auth.js';
@@ -46,6 +47,24 @@ function panelEmbedUnchanged(panelHtmlPath, payload) {
     }
 }
 export class PluginRuntime {
+    listClient;
+    syncClient(token) {
+        if (this.listClient?.credential !== token) {
+            this.listClient = { credential: token, gh: new GitHubService({ token, fetchImpl: conditionalListFetch() }) };
+        }
+        return this.listClient.gh;
+    }
+    async saveRepositoryCache(key, data) {
+        await this.withStorageLock(async () => {
+            const index = await this.storage.get('repo_cache_index_v1');
+            const keys = Array.isArray(index) ? index.filter(k => typeof k === 'string' && k.startsWith('repo_cache_v1_') && k !== key) : [];
+            keys.unshift(key);
+            for (const old of keys.splice(3))
+                await this.storage.delete(old);
+            await this.storage.set(key, trimBootstrapForStorage(data));
+            await this.storage.set('repo_cache_index_v1', keys);
+        });
+    }
     storage;
     secrets;
     notify;
@@ -194,13 +213,13 @@ export class PluginRuntime {
                 if (job.conclusion !== 'failure' && job.conclusion !== 'timed_out' && job.conclusion !== 'action_required') {
                     continue;
                 }
-                if (job.checkRunId == null)
+                if (job.checkRunId == null || job.annotations)
                     continue;
                 try {
                     job.annotations = await gh.listCheckRunAnnotations(ref, job.checkRunId);
                 }
                 catch {
-                    job.annotations = [];
+                    /* Retry annotations on the next full sync. */
                 }
                 budget -= 1;
             }
@@ -245,7 +264,7 @@ export class PluginRuntime {
             if (existing?.focusScope !== scope || existing?.repo?.fullName !== fullName)
                 return this.syncPanel(worktreeSelector);
             const { token, source } = await resolveGitHubToken(this.secrets);
-            const gh = new GitHubService({ token });
+            const gh = this.syncClient(token);
             const [workflows, workflowRuns] = await Promise.all([
                 gh.listRepoWorkflows(active.ref).catch(() => existing?.workflows ?? []),
                 gh.listWorkflowRunsUpTo(active.ref, SYNC_RUNS_MAX)
@@ -266,6 +285,7 @@ export class PluginRuntime {
     }
     async syncPanel(worktreeSelector) {
         let scope = '';
+        let cacheKey;
         try {
             const hostWorkspace = await this.readWorkspace();
             const workspace = worktreeSelector
@@ -286,69 +306,75 @@ export class PluginRuntime {
                 return;
             }
             const { token, source } = await resolveGitHubToken(this.secrets);
-            const gh = new GitHubService({ token });
+            const gh = this.syncClient(token);
+            const digest = createHash('sha256').update(JSON.stringify([token, active.ref])).digest('hex');
+            cacheKey = 'repo_cache_v1_' + digest;
+            const saved = await this.storage.get(cacheKey);
+            const previous = isStoredPanelBootstrap(saved) && saved.repo ? saved : undefined;
+            if (previous?.repo && (await this.readCachedBootstrap())?.focusScope !== scope) {
+                await this.deliverBootstrap({ ...previous, focusScope: scope, repo: {
+                        ...previous.repo, orcaRepoId: active.orcaRepo.id, displayName: active.orcaRepo.displayName,
+                        worktreePath: active.orcaRepo.path, branch: active.branch
+                    } });
+            }
+            const issueBodyByNumber = {};
+            const prBodyByNumber = {};
             const [issues, pullRequests, workflows, workflowRuns] = await Promise.all([
-                gh.listRepoIssuesUpTo(active.ref, SYNC_ISSUES_MAX),
-                gh.listRepoPullRequestsUpTo(active.ref, SYNC_PRS_MAX),
-                gh.listRepoWorkflows(active.ref).catch(() => []),
+                gh.listRepoIssuesUpTo(active.ref, SYNC_ISSUES_MAX, issueBodyByNumber),
+                gh.listRepoPullRequestsUpTo(active.ref, SYNC_PRS_MAX, prBodyByNumber),
+                gh.listRepoWorkflows(active.ref).catch(() => previous?.workflows ?? []),
                 gh.listWorkflowRunsUpTo(active.ref, SYNC_RUNS_MAX)
             ]);
             const contextByNumber = {};
-            const issueBodyByNumber = {};
-            await Promise.all(issues.map(async (issue, idx) => {
-                const ref = { ...active.ref, number: issue.number };
-                const commentsCap = idx < CONTEXT_PREFETCH ? COMMENTS_CAP : 0;
-                try {
-                    const detail = await gh.getIssue(ref, commentsCap);
-                    issueBodyByNumber[String(issue.number)] = detail.body;
-                    if (commentsCap > 0) {
-                        contextByNumber[String(issue.number)] = buildIssueContextMarkdown(detail, ref);
-                    }
-                }
-                catch {
-                    /* skip prefetch failures */
-                }
-            }));
-            const prBodyByNumber = {};
-            await Promise.all(pullRequests.map(async (pr) => {
-                try {
-                    const detail = await gh.getPullRequest({ ...active.ref, number: pr.number });
-                    prBodyByNumber[String(pr.number)] = detail.body;
-                }
-                catch {
-                    /* skip */
-                }
-            }));
             const jobsByRunId = {};
-            const runsForJobs = workflowRuns.slice(0, RUNS_WITH_JOBS);
-            await Promise.all(runsForJobs.map(async (run) => {
-                try {
-                    jobsByRunId[String(run.id)] = await gh.listWorkflowRunJobs(active.ref, run.id);
-                }
-                catch {
-                    jobsByRunId[String(run.id)] = [];
-                }
-            }));
-            await this.prefetchFailedJobAnnotations(gh, active.ref, runsForJobs, jobsByRunId);
-            const bootstrap = buildPanelBootstrap(source, {
-                ...active,
-                focusScope: scope
-            }, {
-                issues,
-                pullRequests,
-                workflows,
-                workflowRuns,
-                contextByNumber,
-                issueBodyByNumber,
-                prBodyByNumber,
-                jobsByRunId
+            const missingIssues = issues.slice(0, CONTEXT_PREFETCH).filter(issue => {
+                const old = previous?.issues.find(row => row.number === issue.number);
+                const context = previous?.contextByNumber[issue.number];
+                if (!context || old?.updatedAt !== issue.updatedAt)
+                    return true;
+                contextByNumber[issue.number] = context;
+                return false;
             });
+            const missingJobs = workflowRuns.slice(0, RUNS_WITH_JOBS).filter(run => {
+                const old = previous?.workflowRuns.find(row => row.id === run.id);
+                const jobs = previous?.jobsByRunId[run.id];
+                if (!jobs?.length || run.status !== 'completed' || old?.updatedAt !== run.updatedAt || old.status !== run.status || old.conclusion !== run.conclusion)
+                    return true;
+                jobsByRunId[run.id] = jobs;
+                return false;
+            });
+            const bootstrap = buildPanelBootstrap(source, { ...active, focusScope: scope }, {
+                issues, pullRequests, workflows, workflowRuns, contextByNumber, issueBodyByNumber, prBodyByNumber, jobsByRunId
+            });
+            if (missingIssues.length || missingJobs.length)
+                await this.deliverBootstrap(bootstrap);
+            await Promise.all([
+                ...missingIssues.map(async (issue) => {
+                    const ref = { ...active.ref, number: issue.number };
+                    try {
+                        contextByNumber[issue.number] = buildIssueContextMarkdown(await gh.getIssue(ref, COMMENTS_CAP), ref);
+                    }
+                    catch { /* Retry on the next full sync. */ }
+                }),
+                ...missingJobs.map(async (run) => {
+                    try {
+                        jobsByRunId[run.id] = await gh.listWorkflowRunJobs(active.ref, run.id);
+                    }
+                    catch { /* Retry on the next full sync. */ }
+                })
+            ]);
+            await this.prefetchFailedJobAnnotations(gh, active.ref, workflowRuns.slice(0, RUNS_WITH_JOBS), jobsByRunId);
+            bootstrap.generatedAt = new Date().toISOString();
             await this.deliverBootstrap(bootstrap);
+            await this.saveRepositoryCache(cacheKey, bootstrap);
         }
         catch (e) {
             const message = e instanceof Error ? e.message : String(e);
             const cached = await this.readCachedBootstrap();
-            if (!cached?.repo || cached.focusScope !== scope)
+            const denied = e instanceof GitHubError && e.code !== 'rate_limit' && [401, 403, 404].includes(e.status);
+            if (denied && cacheKey)
+                await this.storage.delete(cacheKey);
+            if (denied || !cached?.repo || cached.focusScope !== scope)
                 await this.deliverBootstrap({ ...emptyBootstrap(message), focusScope: scope });
         }
     }

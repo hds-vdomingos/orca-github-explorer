@@ -14,6 +14,8 @@ Switch worktrees and GitHub Explorer follows. Check recent CI runs, browse open 
 
 The sidebar follows the focused worktree. A folder workspace can display its single registered child Git checkout. If the folder contains multiple registered checkouts, focus the one you want to inspect.
 
+The worker keeps local snapshots for the three most recently refreshed repositories. Returning to a repository can show its last snapshot while the worker checks GitHub for changes. On a first visit, lists appear before issue discussions and workflow jobs finish loading.
+
 The worker requests up to 100 entries per list. Detailed job information and issue context are prefetched for a subset. The panel trims detail to fit Orca’s storage limit. Use the GitHub link for the full record.
 
 ![Issue detail with copy context and worktree actions, using illustrative data](media/issue.png)
