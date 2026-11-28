@@ -1,0 +1,78 @@
+{
+  "manifestVersion": 2,
+  "id": "github-explorer",
+  "name": "GitHub Explorer",
+  "version": "0.7.10",
+  "description": "Explore GitHub Actions, pull requests, and issues for the focused Orca worktree. Inspect runs, copy issue context, and prepare an issue worktree.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "pluginApi": 1,
+  "main": "dist/host/entry.js",
+  "contributes": {
+    "panels": [
+      {
+        "id": "explorer",
+        "title": "GitHub Explorer",
+        "icon": "activity",
+        "entry": "panel.html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "refresh",
+        "title": "GitHub Explorer: Refresh now"
+      },
+      {
+        "id": "set-token",
+        "title": "GitHub Explorer: Set GitHub token (optional override)"
+      },
+      {
+        "id": "clear-token",
+        "title": "GitHub Explorer: Clear plugin token override"
+      },
+      {
+        "id": "work-on-issue-preview",
+        "title": "GitHub Explorer: Work on issue (preview)",
+        "when": "workspace"
+      },
+      {
+        "id": "copy-context",
+        "title": "GitHub Explorer: Copy issue context",
+        "when": "workspace"
+      },
+      {
+        "id": "open-checks",
+        "title": "GitHub Explorer: Open Checks panel (this branch)",
+        "action": "sidebar.checks.toggle"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
+  ],
+  "execution": "trusted-worker",
+  "author": {
+    "name": "Vitor Domingos"
+  },
+  "license": "MIT"
+}

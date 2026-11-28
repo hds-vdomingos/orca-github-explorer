@@ -1,0 +1,2099 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html {
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        position: fixed;
+        inset: 0;
+        margin: 0;
+        padding: 10px 12px 12px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: hidden;
+        font-family: system-ui, sans-serif;
+        font-size: 13px;
+        color: var(--foreground, #ddd);
+        background: var(--background, transparent);
+      }
+      .panel-top {
+        flex-shrink: 0;
+      }
+      .list-head {
+        flex-shrink: 0;
+      }
+      #main-chrome {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: hidden;
+      }
+      #list-chrome[hidden],
+      #run-detail-view[hidden],
+      #item-detail-view[hidden] {
+        display: none !important;
+      }
+      #main-chrome > #run-detail-view:not([hidden]),
+      #main-chrome > #item-detail-view:not([hidden]) {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      #main-chrome > #list-chrome:not([hidden]) {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: hidden;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        row-gap: 4px;
+      }
+      .list-scroll {
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        padding-bottom: 12px;
+      }
+      .list-foot {
+        margin: 0;
+        font-size: 11px;
+        line-height: 1.45;
+      }
+      .list-foot-wrap {
+        margin: 10px 6px 4px;
+      }
+      .list-foot-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      .list-foot-actions button {
+        font-size: 11px;
+        padding: 4px 10px;
+      }
+      .list-sentinel {
+        height: 1px;
+      }
+      .detail-scroll {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        padding-bottom: 12px;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 4px;
+      }
+      .repo {
+        font-size: 12px;
+        color: var(--muted-foreground, #999);
+        margin-bottom: 8px;
+        line-height: 1.4;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 8px;
+      }
+      .tabs button {
+        flex: 1;
+        padding: 5px 6px;
+        font-size: 12px;
+      }
+      .tabs button[aria-selected='true'] {
+        background: var(--accent, #333);
+      }
+      .toolbar {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      input[type='search'] {
+        flex: 1;
+        min-width: 0;
+        padding: 5px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border, #555);
+        background: var(--secondary, #2a2a2a);
+        color: inherit;
+        font: inherit;
+      }
+      button {
+        padding: 5px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border, #555);
+        background: var(--secondary, #2a2a2a);
+        color: inherit;
+        cursor: pointer;
+        font: inherit;
+      }
+      button.primary {
+        background: var(--primary, #238636);
+        border-color: var(--primary, #238636);
+        color: var(--primary-foreground, #fff);
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      li {
+        padding: 8px 6px;
+        border-radius: 6px;
+        cursor: default;
+        border: 1px solid transparent;
+      }
+      li.selectable {
+        cursor: pointer;
+      }
+      li.selectable[aria-selected='true'] {
+        border-color: var(--border, #555);
+        background: var(--secondary, #2a2a2a);
+      }
+      li.selectable:hover {
+        background: var(--accent, #333);
+      }
+      .row-title {
+        font-weight: 500;
+      }
+      .row-meta {
+        font-size: 11px;
+        color: var(--muted-foreground, #999);
+        margin-top: 2px;
+      }
+      .row-branch-line {
+        margin-top: 4px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      .branch-pill {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #fff;
+        background: #388bfd;
+        padding: 2px 8px;
+        border-radius: 999px;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .branch-pill.branch-focused {
+        background: #238636;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+      }
+      .branch-pill.branch-other {
+        background: #6e7681;
+      }
+      .wt-block {
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border, #555);
+      }
+      .status-working {
+        color: #d29922;
+      }
+      .status-ready {
+        color: #58a6ff;
+      }
+      .status-idle {
+        color: #3fb950;
+      }
+      .detail {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--border, #555);
+        max-height: 42vh;
+        overflow: auto;
+      }
+      .detail-body {
+        margin: 8px 0 0;
+        padding: 8px;
+        border-radius: 6px;
+        background: var(--secondary, #2a2a2a);
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 20vh;
+        overflow: auto;
+      }
+      .detail-jobs {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+        font-size: 12px;
+      }
+      .detail-jobs li {
+        padding: 4px 0;
+        border-bottom: 1px solid var(--border, #444);
+      }
+      .detail-jobs li:last-child {
+        border-bottom: none;
+      }
+      #detail-title {
+        font-size: 13px;
+        margin: 0;
+        font-weight: 600;
+        line-height: 1.35;
+      }
+      .error {
+        color: var(--destructive-foreground, #f85149);
+      }
+      .muted {
+        color: var(--muted-foreground, #999);
+        line-height: 1.45;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .panel-section[hidden] {
+        display: none !important;
+      }
+      #state-banner {
+        flex-shrink: 0;
+      }
+      .state-banner {
+        margin-top: 8px;
+        padding: 10px 8px;
+        border-radius: var(--radius, 6px);
+        background: var(--secondary, #2a2a2a);
+        border: 1px solid var(--border, #555);
+      }
+      .state-title {
+        margin: 0 0 6px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .state-body {
+        margin: 0 0 10px;
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .check-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        min-width: 0;
+      }
+      .check-row .row-title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 400;
+      }
+      .check-row .row-meta {
+        margin-top: 0;
+        flex-shrink: 0;
+      }
+      .chev {
+        flex-shrink: 0;
+        width: 12px;
+        color: var(--muted-foreground, #999);
+        transform: rotate(-90deg);
+        display: inline-block;
+        font-size: 11px;
+      }
+      li.selectable[aria-selected='true'] .chev {
+        transform: rotate(0deg);
+      }
+      .status-dot {
+        flex-shrink: 0;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--muted-foreground, #999);
+      }
+      .status-dot.success {
+        background: #3fb950;
+      }
+      .status-dot.failure {
+        background: #f85149;
+      }
+      .status-dot.running {
+        background: #d29922;
+      }
+      #run-detail-view[hidden],
+      #item-detail-view[hidden] {
+        display: none !important;
+      }
+      #item-detail-body.item-prose {
+        white-space: normal;
+        margin: 0;
+        padding: 10px 12px;
+        border-radius: 6px;
+        background: var(--secondary, #2a2a2a);
+        max-width: 100%;
+      }
+      .body-truncated-hint {
+        margin: 0 0 8px;
+        font-size: 11px;
+        color: var(--muted-foreground, #999);
+      }
+      .detail-section--prose {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      #item-detail-meta-wrap summary {
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 6px;
+        color: var(--muted-foreground, #aaa);
+      }
+      #item-detail-meta-wrap .meta-grid {
+        margin-top: 6px;
+      }
+      #item-detail-body.item-prose:empty {
+        display: none;
+      }
+      .md-heading {
+        margin: 14px 0 8px;
+        font-weight: 600;
+        line-height: 1.35;
+      }
+      h1.md-heading {
+        font-size: 15px;
+      }
+      h2.md-heading {
+        font-size: 14px;
+      }
+      h3.md-heading,
+      h4.md-heading,
+      h5.md-heading,
+      h6.md-heading {
+        font-size: 13px;
+      }
+      .md-p {
+        margin: 0 0 8px;
+        line-height: 1.45;
+        font-size: 12px;
+      }
+      .md-list {
+        margin: 0 0 10px 20px;
+        padding: 0;
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .md-ol {
+        list-style: decimal;
+      }
+      .md-blockquote {
+        margin: 0 0 10px;
+        padding: 4px 10px;
+        border-left: 3px solid var(--border, #555);
+        color: var(--muted-foreground, #bbb);
+      }
+      code.inline-code {
+        font-size: 11px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--secondary, #2a2a2a);
+        font-family: ui-monospace, monospace;
+      }
+      .item-prose strong {
+        font-weight: 600;
+      }
+      .md-table-wrap {
+        overflow-x: auto;
+        margin: 0 0 10px;
+      }
+      table.md-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11px;
+        line-height: 1.35;
+      }
+      table.md-table th,
+      table.md-table td {
+        border: 1px solid var(--border, #555);
+        padding: 4px 6px;
+        text-align: left;
+        vertical-align: top;
+        word-break: break-word;
+      }
+      table.md-table th {
+        font-weight: 600;
+        background: var(--secondary, #2a2a2a);
+      }
+      .md-list li {
+        margin: 0 0 4px;
+        padding: 0;
+        border: none;
+        cursor: default;
+      }
+      .md-code {
+        margin: 0 0 10px;
+        padding: 8px;
+        border-radius: 6px;
+        background: var(--secondary, #2a2a2a);
+        font-size: 11px;
+        line-height: 1.4;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+      button.copy-link {
+        display: inline;
+        padding: 0 2px;
+        margin: 0;
+        border: none;
+        background: none;
+        color: #58a6ff;
+        cursor: pointer;
+        font: inherit;
+        text-decoration: underline;
+        text-align: left;
+      }
+      .run-detail-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .run-detail-top h2 {
+        flex: 1;
+        min-width: 0;
+        font-size: 13px;
+        margin: 0;
+        font-weight: 600;
+        line-height: 1.35;
+      }
+      .detail-section {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--border, #555);
+      }
+      .detail-section h3 {
+        margin: 0 0 6px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted-foreground, #999);
+      }
+      .meta-grid {
+        display: grid;
+        gap: 4px 10px;
+        font-size: 12px;
+      }
+      .meta-row {
+        display: flex;
+        gap: 8px;
+        line-height: 1.4;
+      }
+      .meta-label {
+        flex: 0 0 88px;
+        color: var(--muted-foreground, #999);
+      }
+      .meta-value {
+        flex: 1;
+        min-width: 0;
+        word-break: break-word;
+      }
+      #run-detail-jobs {
+        max-height: none;
+        margin-top: 6px;
+      }
+      .job-group {
+        margin-bottom: 8px;
+      }
+      .job-group summary {
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 4px 0;
+        list-style: none;
+      }
+      .job-group summary::-webkit-details-marker {
+        display: none;
+      }
+      .job-group ul {
+        max-height: none;
+        margin-top: 4px;
+      }
+      .log-placeholder {
+        margin: 0;
+        padding: 10px 8px;
+        border-radius: 6px;
+        background: var(--secondary, #2a2a2a);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .job-steps,
+      .job-annotations {
+        list-style: none;
+        margin: 6px 0 0 8px;
+        padding: 0;
+        max-height: none;
+        font-size: 11px;
+      }
+      .job-steps li,
+      .job-annotations li {
+        padding: 3px 0;
+        border: none;
+        cursor: default;
+      }
+      .job-steps li:hover,
+      .job-annotations li:hover {
+        background: transparent;
+      }
+      #copy-box {
+        margin: 8px 0;
+        padding: 8px;
+        border: 1px solid var(--border, #555);
+        border-radius: 8px;
+        background: var(--popover, #1e1e1e);
+      }
+      #copy-box textarea {
+        width: 100%;
+        box-sizing: border-box;
+        font: 12px ui-monospace, monospace;
+        color: inherit;
+        background: var(--background, #111);
+        border: 1px solid var(--border, #555);
+        border-radius: 4px;
+        resize: vertical;
+      }
+      #copy-box .copy-box-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel-top">
+      <h1>GitHub Explorer</h1>
+      <p id="repo-line" class="repo muted">Loading…</p>
+    </div>
+    <div id="state-banner" class="state-banner" hidden>
+      <p id="state-title" class="state-title"></p>
+      <p id="state-body" class="state-body muted"></p>
+      <div class="actions">
+        <button id="state-retry" type="button">Refresh context</button>
+        <button id="state-sync-hint" type="button">Auto-refresh</button>
+        <button id="state-checks-hint" type="button">Branch CI (Checks)</button>
+      </div>
+    </div>
+    <div id="main-chrome">
+    <div id="list-chrome">
+    <div class="list-head">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-actions" aria-selected="true">Actions</button>
+        <button type="button" role="tab" id="tab-prs" aria-selected="false">PRs</button>
+        <button type="button" role="tab" id="tab-issues" aria-selected="false">Issues</button>
+      </div>
+      <div class="toolbar">
+        <input id="filter" type="search" placeholder="Filter list" aria-label="Filter" />
+        <button id="refresh-ctx" type="button" title="Refresh worktree line (GitHub data auto-syncs in background)">↻</button>
+      </div>
+      <p id="status" class="muted" role="status"></p>
+      <div id="copy-box" hidden>
+        <div class="copy-box-row">
+          <span id="copy-box-hint" role="status"></span>
+          <button id="copy-box-close" type="button" aria-label="Close">✕</button>
+        </div>
+        <textarea id="copy-box-text" readonly rows="4" aria-labelledby="copy-box-hint"></textarea>
+      </div>
+    </div>
+    <div class="list-scroll" tabindex="0" aria-label="List">
+      <div id="panel-actions" class="panel-section" role="tabpanel"></div>
+      <ul id="list-prs" class="panel-section" role="tabpanel" hidden aria-label="Pull requests"></ul>
+      <ul id="list-issues" class="panel-section" role="tabpanel" hidden aria-label="Issues"></ul>
+    </div>
+    </div>
+    <div id="run-detail-view" hidden>
+      <div class="run-detail-top">
+        <button id="run-detail-back" type="button">← Back</button>
+        <button id="run-detail-refresh-hint" type="button" title="Data refreshes automatically (~12s while CI runs)">↻</button>
+      </div>
+      <div class="detail-scroll">
+        <h2 id="run-detail-title"></h2>
+        <p id="run-detail-sub" class="row-meta"></p>
+        <div class="detail-section">
+          <h3>Run</h3>
+          <div id="run-detail-meta" class="meta-grid"></div>
+        </div>
+        <div class="detail-section">
+          <h3>Jobs</h3>
+          <p id="run-detail-jobs-summary" class="row-meta"></p>
+          <div id="run-detail-jobs"></div>
+        </div>
+        <div class="detail-section">
+          <h3>Logs</h3>
+          <p id="run-detail-log-hint" class="log-placeholder muted">
+            Step names and check annotations (when synced) appear under each job. Full logs live in Orca’s Checks panel
+            for this branch.
+          </p>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="run-detail-copy-url" type="button">Copy GitHub link</button>
+        <button id="run-detail-checks" type="button">Branch CI (Checks)</button>
+      </div>
+    </div>
+    <div id="item-detail-view" hidden>
+      <div class="run-detail-top">
+        <button id="item-detail-back" type="button">← Back</button>
+        <button id="item-detail-refresh-hint" type="button" title="Data refreshes automatically">↻</button>
+      </div>
+      <div class="detail-scroll">
+        <h2 id="item-detail-title"></h2>
+        <p id="item-detail-sub" class="row-meta"></p>
+        <details id="item-detail-meta-wrap" class="detail-section">
+          <summary id="item-detail-kind">Issue details</summary>
+          <div id="item-detail-meta" class="meta-grid"></div>
+        </details>
+        <div class="detail-section detail-section--prose">
+          <h3>Description</h3>
+          <p id="item-detail-body-truncated" class="body-truncated-hint" hidden>
+            Description was shortened for the panel. Use Copy GitHub link for the full text on github.com.
+          </p>
+          <p id="item-detail-body-empty" class="log-placeholder muted" hidden>
+            No description on GitHub.
+          </p>
+          <div id="item-detail-body" class="item-prose" hidden></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="item-detail-copy-url" type="button">Copy GitHub link</button>
+        <button id="item-detail-copy" type="button" hidden>Copy context</button>
+        <button id="item-detail-work" type="button" class="primary" hidden>Work on issue…</button>
+      </div>
+    </div>
+    </div>
+    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjhUMTI6Mjg6NDMuMTcxWiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
+    <script>
+      'use strict'
+      var bootstrap = null
+      var activeTab = 'actions'
+      var selectedIssue = null
+      var selectedPr = null
+      var selectedRun = null
+      var runDetailOpen = false
+      var itemDetailOpen = false
+      var detailUrl = null
+      var workspaceCtx = null
+      var focusedBranch = null
+      var SYNC_RUNS_CAP = 100
+      var PANEL_BOOTSTRAP_STORAGE_KEY = 'panel_bootstrap_v1'
+      var lastEndSyncNudge = 0
+      // Worker rewrites panel.html only on change or every 10 min (heartbeat), so allow margin.
+      var DATA_STALE_WARN_MS = 15 * 60000
+      var actionsEndObserver = null
+
+      function hasActiveWorkflowRuns(b) {
+        if (!b || !b.workflowRuns) return false
+        return b.workflowRuns.some(function (run) {
+          return (
+            run.status === 'in_progress' ||
+            run.status === 'queued' ||
+            run.status === 'pending' ||
+            run.status === 'waiting'
+          )
+        })
+      }
+
+      function notifyAutoRefresh(extra) {
+        call('notifications.show', {
+          title: 'GitHub Explorer',
+          body:
+            (extra ? extra + ' · ' : '') +
+            'Orca refreshes Actions, PRs, and issues automatically (~8s while CI runs, ~30s otherwise).'
+        })
+      }
+
+      function requestSyncFromPanel() {
+        notifyAutoRefresh('Runs')
+        setStatus('Data refreshes in the background (~45s, faster while CI runs). Use ↻ to read the latest snapshot.', false)
+      }
+
+      function ensureActionsEndObserver() {
+        if (actionsEndObserver) return
+        var scroller = document.querySelector('.list-scroll')
+        var sentinel = document.getElementById('actions-list-end')
+        if (!scroller || !sentinel || !window.IntersectionObserver) return
+        actionsEndObserver = new IntersectionObserver(
+          function (entries) {
+            if (activeTab !== 'actions') return
+            if (!entries.some(function (e) {
+              return e.isIntersecting
+            })) {
+              return
+            }
+            if (!bootstrap || !bootstrap.workflowRuns) return
+            if (bootstrap.workflowRuns.length >= SYNC_RUNS_CAP) return
+            var now = Date.now()
+            if (now - lastEndSyncNudge < 120000) return
+            lastEndSyncNudge = now
+            requestSyncFromPanel()
+          },
+          { root: scroller, rootMargin: '0px', threshold: 0.1 }
+        )
+        actionsEndObserver.observe(sentinel)
+      }
+
+      function notifyChecksHelp() {
+        call('notifications.show', {
+          title: 'Branch CI in Orca',
+          body: 'Command palette → GitHub Explorer: Open Checks panel (this branch) for native checks and logs.'
+        })
+      }
+
+      function showStateBanner(title, body, tone) {
+        document.getElementById('main-chrome').hidden = true
+        runDetailOpen = false
+        itemDetailOpen = false
+        document.getElementById('run-detail-view').hidden = true
+        document.getElementById('item-detail-view').hidden = true
+        var banner = document.getElementById('state-banner')
+        banner.hidden = false
+        var titleEl = document.getElementById('state-title')
+        titleEl.textContent = title
+        titleEl.className = tone === 'error' ? 'state-title error' : 'state-title'
+        document.getElementById('state-body').textContent = body
+        document.getElementById('status').textContent = ''
+      }
+
+      function showMainChrome() {
+        document.getElementById('state-banner').hidden = true
+        document.getElementById('main-chrome').hidden = false
+      }
+
+      function normalizePanelBranch(raw) {
+        var b = raw != null ? String(raw).trim() : ''
+        if (!b) return 'unknown'
+        return b.replace(/^refs\/heads\//, '')
+      }
+
+      function sameRepoPath(a, b) {
+        if (!a || !b) return false
+        if (/^(?:[A-Za-z]:[\\/]|\\\\)/.test(a) || /^(?:[A-Za-z]:[\\/]|\\\\)/.test(b)) {
+          return a.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() === b.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+        }
+        return String(a).replace(/\/+$/, '') === String(b).replace(/\/+$/, '')
+      }
+
+      function workspacePathFromHost(v) {
+        if (!v || typeof v !== 'object') return undefined
+        if (typeof v.path === 'string' && v.path.trim()) return v.path.trim()
+        if (v.git && typeof v.git.path === 'string' && v.git.path.trim()) return v.git.path.trim()
+        return undefined
+      }
+
+      function focusScopeMatches(ctx, b) {
+        if (!b || !ctx) return true
+        var ctxBranch = normalizePanelBranch(ctx.branch)
+        if (b.focusScope) {
+          var parts = b.focusScope.split('\0')
+          var scopeBranch = normalizePanelBranch(parts[1] || '')
+          var scopePath = parts[2] || ''
+          if (scopePath && ctx.repoPath) {
+            if (!sameRepoPath(scopePath, ctx.repoPath)) return false
+            return ctxBranch === scopeBranch
+          }
+          if (parts[0] && ctx.displayName === parts[0] && ctxBranch === scopeBranch) {
+            return true
+          }
+          return false
+        }
+        if (b.repo && b.repo.worktreePath && ctx.repoPath) {
+          return (
+            sameRepoPath(b.repo.worktreePath, ctx.repoPath) &&
+            ctxBranch === normalizePanelBranch(b.repo.branch)
+          )
+        }
+        return true
+      }
+
+      function isLoadingPlaceholder(b) {
+        return (
+          b &&
+          b.error &&
+          !b.repo &&
+          String(b.error).indexOf('Loading GitHub data') === 0
+        )
+      }
+
+      function bootstrapAgeMs(b) {
+        if (!b || !b.generatedAt) return 0
+        var t = Date.parse(b.generatedAt)
+        return isNaN(t) ? 0 : Date.now() - t
+      }
+
+      function isStoredPanelBootstrap(v) {
+        return !!(v && typeof v === 'object' && typeof v.generatedAt === 'string' && Array.isArray(v.issues))
+      }
+
+      function bootstrapIsNewer(a, b) {
+        if (!a) return false
+        if (!b) return true
+        if (a.repo && !b.repo) return true
+        if (!a.repo && b.repo) return false
+        var ta = Date.parse(a.generatedAt)
+        var tb = Date.parse(b.generatedAt)
+        if (isNaN(ta) || isNaN(tb)) return ta > tb
+        return ta >= tb
+      }
+
+      function loadBootstrapFromStorage() {
+        return call('storage.get', { key: PANEL_BOOTSTRAP_STORAGE_KEY }).then(function (result) {
+          if (!result || result.value == null) return null
+          return isStoredPanelBootstrap(result.value) ? result.value : null
+        })
+      }
+
+      function refreshBootstrap() {
+        var embed = decodeBootstrap()
+        return loadBootstrapFromStorage().then(function (stored) {
+          bootstrap = bootstrapIsNewer(stored, embed) ? stored : embed
+        })
+      }
+
+      async function call(action, params) {
+        try {
+          return await window.orca.host.call(action, params)
+        } catch (error) {
+          return null
+        }
+      }
+
+      function decodeBootstrap() {
+        var el = document.getElementById('orca-gh-bootstrap')
+        var raw = el && el.getAttribute('data-orca-gh-bootstrap')
+        if (!raw) return null
+        try {
+          var b64 = raw.replace(/-/g, '+').replace(/_/g, '/')
+          while (b64.length % 4) b64 += '='
+          return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0) })))
+        } catch (e) {
+          return null
+        }
+      }
+
+      function setStatus(text, isError) {
+        var el = document.getElementById('status')
+        el.textContent = text || ''
+        el.className = isError ? 'error' : 'muted'
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+      }
+
+      function filterText() {
+        return document.getElementById('filter').value.trim().toLowerCase()
+      }
+
+      // Sync rewrites panel.html and Orca reloads the iframe; keep the user's tab/filter across reloads.
+      // window.name survives same-frame reloads; localStorage may throw in the sandboxed iframe.
+      function loadUiState() {
+        try {
+          return JSON.parse(localStorage.getItem('orca-gh-ui') || window.name || '{}') || {}
+        } catch (e) {
+          try {
+            return JSON.parse(window.name || '{}') || {}
+          } catch (e2) {
+            return {}
+          }
+        }
+      }
+
+      function saveUiState() {
+        var raw = JSON.stringify({ tab: activeTab, filter: document.getElementById('filter').value })
+        window.name = raw
+        try {
+          localStorage.setItem('orca-gh-ui', raw)
+        } catch (e) {
+          /* sandboxed: window.name only */
+        }
+      }
+
+      function setTab(tab) {
+        activeTab = tab
+        saveUiState()
+        exitFullDetail(false)
+        ;['actions', 'prs', 'issues'].forEach(function (name) {
+          var selected = name === tab
+          document.getElementById('tab-' + name).setAttribute('aria-selected', selected ? 'true' : 'false')
+        })
+        document.getElementById('panel-actions').hidden = tab !== 'actions'
+        document.getElementById('list-prs').hidden = tab !== 'prs'
+        document.getElementById('list-issues').hidden = tab !== 'issues'
+        renderActiveList()
+        refreshDetail()
+      }
+
+      function shortSha(sha) {
+        if (!sha) return ''
+        return sha.slice(0, 7)
+      }
+
+      function branchPillHtml(branch) {
+        var b = branch || 'unknown'
+        var cls = 'branch-pill'
+        if (focusedBranch && b === focusedBranch) cls += ' branch-focused'
+        else cls += ' branch-other'
+        return '<span class="' + cls + '" title="Branch">' + escapeHtml(b) + '</span>'
+      }
+
+      function loadWorkspaceCtx() {
+        return call('workspace.readContext', {}).then(function (v) {
+          if (v && v.displayName) {
+            var repoPath = workspacePathFromHost(v)
+            workspaceCtx = {
+              displayName: v.displayName,
+              branch: normalizePanelBranch(v.branch),
+              terminals: v.terminals,
+              repoPath: repoPath
+            }
+            focusedBranch = workspaceCtx.branch !== 'unknown' ? workspaceCtx.branch : null
+            updateRepoLineFromOrca()
+          }
+          return workspaceCtx
+        })
+      }
+
+      function renderAfterWorkspace() {
+        bootstrap = decodeBootstrap()
+        if (bootstrap && bootstrap.repo) render(false)
+        Promise.all([loadWorkspaceCtx(), refreshBootstrap()]).then(function () {
+          render(false)
+        })
+      }
+
+      function updateRepoLineFromOrca() {
+        if (!bootstrap || !bootstrap.repo) return
+        var el = document.getElementById('repo-line')
+        var wt = workspaceCtx
+          ? workspaceCtx.displayName + ' · branch ' + workspaceCtx.branch
+          : bootstrap.repo.displayName + ' · branch ' + bootstrap.repo.branch
+        el.textContent = bootstrap.repo.fullName + ' · ' + wt
+      }
+
+      function scrollListItemIntoView(li) {
+        if (!li || !li.scrollIntoView) return
+        requestAnimationFrame(function () {
+          li.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+        })
+      }
+
+      function resetDetailScroll() {
+        var el = document.querySelector('#item-detail-view:not([hidden]) .detail-scroll, #run-detail-view:not([hidden]) .detail-scroll')
+        if (el) el.scrollTop = 0
+      }
+
+      function normalizeMarkdownInput(text) {
+        return String(text || '')
+          .replace(/\r\n/g, '\n')
+          .replace(/\r/g, '\n')
+          .trim()
+      }
+
+      function trimInlineLine(line) {
+        return String(line || '').trim()
+      }
+
+      function isUnorderedListLine(line) {
+        return /^\s*[-*+]\s/.test(String(line || ''))
+      }
+
+      function isOrderedListLine(line) {
+        return /^\s*\d+\.\s/.test(String(line || ''))
+      }
+
+      function listLineContent(line, ordered) {
+        var m = ordered
+          ? String(line).match(/^\s*\d+\.\s+(.*)$/)
+          : String(line).match(/^\s*[-*+]\s+(?:\[[ xX]\]\s+)?(.*)$/)
+        return m ? m[1] : trimInlineLine(line)
+      }
+
+      function isTableLine(line) {
+        return /^\|.+\|$/.test(trimInlineLine(line))
+      }
+
+      function isTableSeparatorLine(line) {
+        return /^\|[\s\-:|]+\|$/.test(trimInlineLine(line))
+      }
+
+      function appendInlineMarkdown(parent, text) {
+        var line = trimInlineLine(text)
+        if (!line) return
+        var parts = line.split(
+          /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>"']+)/g
+        )
+        parts.forEach(function (part) {
+          if (!part) return
+          var code = part.match(/^`([^`]+)`$/)
+          if (code) {
+            var codeEl = document.createElement('code')
+            codeEl.className = 'inline-code'
+            codeEl.textContent = code[1]
+            parent.appendChild(codeEl)
+            return
+          }
+          var bold = part.match(/^\*\*([^*]+)\*\*$/) || part.match(/^__([^_]+)__$/)
+          if (bold) {
+            var strong = document.createElement('strong')
+            strong.textContent = bold[1]
+            parent.appendChild(strong)
+            return
+          }
+          var italic = part.match(/^(\*[^*]+\*|_[^_]+_)$/)
+          if (italic) {
+            var em = document.createElement('em')
+            em.textContent = italic[1].replace(/^[*_]|[*_]$/g, '')
+            parent.appendChild(em)
+            return
+          }
+          var md = part.match(/^\[([^\]]+)\]\((https?:[^)]+)\)$/)
+          if (md) {
+            appendInlineMarkdown(parent, md[1])
+            return
+          }
+          if (/^https?:\/\//.test(part)) {
+            return
+          }
+          parent.appendChild(document.createTextNode(part))
+        })
+      }
+
+      function appendMarkdownParagraph(parent, lines) {
+        var p = document.createElement('p')
+        p.className = 'md-p'
+        lines.forEach(function (line, index) {
+          if (index > 0) p.appendChild(document.createElement('br'))
+          appendInlineMarkdown(p, line)
+        })
+        parent.appendChild(p)
+      }
+
+      function parseTableCells(line) {
+        return trimInlineLine(line)
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map(function (cell) {
+            return trimInlineLine(cell)
+          })
+      }
+
+      function renderMarkdownTable(container, lines) {
+        if (lines.length < 2) return
+        var headerCells = parseTableCells(lines[0])
+        var bodyLines = lines.slice(2)
+        var wrap = document.createElement('div')
+        wrap.className = 'md-table-wrap'
+        var table = document.createElement('table')
+        table.className = 'md-table'
+        var thead = document.createElement('thead')
+        var headRow = document.createElement('tr')
+        headerCells.forEach(function (cell) {
+          var th = document.createElement('th')
+          appendInlineMarkdown(th, cell)
+          headRow.appendChild(th)
+        })
+        thead.appendChild(headRow)
+        table.appendChild(thead)
+        var tbody = document.createElement('tbody')
+        bodyLines.forEach(function (rowLine) {
+          if (!isTableLine(rowLine) || isTableSeparatorLine(rowLine)) return
+          var cells = parseTableCells(rowLine)
+          var tr = document.createElement('tr')
+          cells.forEach(function (cell) {
+            var td = document.createElement('td')
+            appendInlineMarkdown(td, cell)
+            tr.appendChild(td)
+          })
+          tbody.appendChild(tr)
+        })
+        table.appendChild(tbody)
+        wrap.appendChild(table)
+        container.appendChild(wrap)
+      }
+
+      function splitMarkdownIntoBlocks(text) {
+        var lines = normalizeMarkdownInput(text).split('\n')
+        var blocks = []
+        var i = 0
+        while (i < lines.length) {
+          var line = lines[i]
+          if (!trimInlineLine(line)) {
+            i += 1
+            continue
+          }
+          if (trimInlineLine(line).indexOf('```') === 0) {
+            var codeLines = [line]
+            i += 1
+            while (i < lines.length && trimInlineLine(lines[i]).indexOf('```') !== 0) {
+              codeLines.push(lines[i])
+              i += 1
+            }
+            if (i < lines.length) {
+              codeLines.push(lines[i])
+              i += 1
+            }
+            blocks.push({ type: 'code', lines: codeLines })
+            continue
+          }
+          if (isTableLine(line) && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1])) {
+            var tableLines = []
+            while (i < lines.length && isTableLine(lines[i])) {
+              tableLines.push(lines[i])
+              i += 1
+            }
+            blocks.push({ type: 'table', lines: tableLines })
+            continue
+          }
+          if (/^#{1,6}\s/.test(line)) {
+            blocks.push({ type: 'heading', line: line })
+            i += 1
+            continue
+          }
+          if (/^>\s?/.test(line)) {
+            var bqLines = []
+            while (i < lines.length && /^>\s?/.test(lines[i])) {
+              bqLines.push(lines[i])
+              i += 1
+            }
+            blocks.push({ type: 'blockquote', lines: bqLines })
+            continue
+          }
+          if (isUnorderedListLine(line)) {
+            var ulLines = []
+            while (i < lines.length && (isUnorderedListLine(lines[i]) || /^\s{2,}\S/.test(lines[i]))) {
+              ulLines.push(lines[i])
+              i += 1
+            }
+            blocks.push({ type: 'list', ordered: false, lines: ulLines })
+            continue
+          }
+          if (isOrderedListLine(line)) {
+            var olLines = []
+            while (i < lines.length && (isOrderedListLine(lines[i]) || /^\s{2,}\S/.test(lines[i]))) {
+              olLines.push(lines[i])
+              i += 1
+            }
+            blocks.push({ type: 'list', ordered: true, lines: olLines })
+            continue
+          }
+          if (/^---+\s*$|^___+\s*$|^\*\*\*+\s*$/.test(trimInlineLine(line))) {
+            blocks.push({ type: 'hr' })
+            i += 1
+            continue
+          }
+          var paraLines = []
+          while (i < lines.length) {
+            var pl = lines[i]
+            if (!trimInlineLine(pl)) break
+            if (
+              /^#{1,6}\s/.test(pl) ||
+              isTableLine(pl) ||
+              trimInlineLine(pl).indexOf('```') === 0 ||
+              /^>\s?/.test(pl) ||
+              isUnorderedListLine(pl) ||
+              isOrderedListLine(pl) ||
+              /^---+\s*$|^___+\s*$|^\*\*\*+\s*$/.test(trimInlineLine(pl))
+            ) {
+              break
+            }
+            paraLines.push(pl)
+            i += 1
+          }
+          if (paraLines.length) blocks.push({ type: 'paragraph', lines: paraLines })
+        }
+        return blocks
+      }
+
+      function renderMarkdownBlock(container, block) {
+        if (block.type === 'heading') {
+          var hm = block.line.match(/^(#{1,6})\s+(.+)$/)
+          if (!hm) return
+          var level = Math.min(hm[1].length, 6)
+          var h = document.createElement('h' + level)
+          h.className = 'md-heading'
+          appendInlineMarkdown(h, hm[2])
+          container.appendChild(h)
+          return
+        }
+        if (block.type === 'paragraph') {
+          appendMarkdownParagraph(container, block.lines)
+          return
+        }
+        if (block.type === 'table') {
+          renderMarkdownTable(container, block.lines)
+          return
+        }
+        if (block.type === 'code') {
+          var code = block.lines.join('\n').replace(/^```[^\n]*\n?/, '').replace(/\n?```\s*$/, '')
+          var pre = document.createElement('pre')
+          pre.className = 'md-code'
+          pre.textContent = code
+          container.appendChild(pre)
+          return
+        }
+        if (block.type === 'blockquote') {
+          var bq = document.createElement('blockquote')
+          bq.className = 'md-blockquote'
+          block.lines.forEach(function (line) {
+            var qm = line.match(/^>\s?(.*)$/)
+            if (qm) appendMarkdownParagraph(bq, [qm[1]])
+          })
+          container.appendChild(bq)
+          return
+        }
+        if (block.type === 'list') {
+          var list = document.createElement(block.ordered ? 'ol' : 'ul')
+          list.className = 'md-list' + (block.ordered ? ' md-ol' : '')
+          block.lines.forEach(function (line) {
+            if (/^\s{2,}\S/.test(line) && !isUnorderedListLine(line) && !isOrderedListLine(line)) {
+              var cont = document.createElement('li')
+              cont.className = 'md-list-cont'
+              cont.style.listStyle = 'none'
+              cont.style.marginLeft = '8px'
+              appendInlineMarkdown(cont, trimInlineLine(line))
+              list.appendChild(cont)
+              return
+            }
+            if (!isUnorderedListLine(line) && !isOrderedListLine(line)) return
+            var li = document.createElement('li')
+            appendInlineMarkdown(li, listLineContent(line, block.ordered))
+            list.appendChild(li)
+          })
+          if (list.children.length) container.appendChild(list)
+          return
+        }
+        if (block.type === 'hr') {
+          var hr = document.createElement('hr')
+          hr.style.border = 'none'
+          hr.style.borderTop = '1px solid var(--border, #555)'
+          hr.style.margin = '12px 0'
+          container.appendChild(hr)
+        }
+      }
+
+      function renderItemDescription(text) {
+        var bodyEl = document.getElementById('item-detail-body')
+        var emptyEl = document.getElementById('item-detail-body-empty')
+        var truncEl = document.getElementById('item-detail-body-truncated')
+        var raw = (text || '').trim()
+        if (!raw) {
+          bodyEl.hidden = true
+          bodyEl.innerHTML = ''
+          emptyEl.hidden = false
+          if (truncEl) truncEl.hidden = true
+          return
+        }
+        emptyEl.hidden = true
+        bodyEl.hidden = false
+        if (truncEl) truncEl.hidden = !raw.endsWith('…')
+        renderMarkdownBody(bodyEl, raw)
+      }
+
+      function renderMarkdownBody(container, text) {
+        container.innerHTML = ''
+        var raw = normalizeMarkdownInput(text)
+        if (!raw) return
+        splitMarkdownIntoBlocks(raw).forEach(function (block) {
+          renderMarkdownBlock(container, block)
+        })
+      }
+
+      function copyGithubUrl(url) {
+        if (!url) {
+          setStatus('No GitHub URL for this item.', true)
+          return
+        }
+        copyText(url, 'GitHub link copied.')
+      }
+
+      function refreshDetail() {
+        if (!bootstrap || !bootstrap.repo) return
+        if (activeTab === 'issues' && selectedIssue != null && itemDetailOpen) {
+          var issue = (bootstrap.issues || []).find(function (i) {
+            return i.number === selectedIssue
+          })
+          if (issue) enterIssueDetail(issue, true)
+          return
+        }
+        if (activeTab === 'prs' && selectedPr != null && itemDetailOpen) {
+          var pr = (bootstrap.pullRequests || []).find(function (p) {
+            return p.number === selectedPr
+          })
+          if (pr) enterPrDetail(pr, true)
+          return
+        }
+        if (activeTab === 'actions' && selectedRun != null && runDetailOpen) {
+          var run = (bootstrap.workflowRuns || []).find(function (r) {
+            return r.id === selectedRun
+          })
+          if (run) enterRunDetail(run, true)
+        }
+      }
+
+      function render(reloadBootstrap) {
+        if (reloadBootstrap !== false) {
+          renderAfterWorkspace()
+          return
+        }
+        var repoLine = document.getElementById('repo-line')
+        if (!bootstrap) {
+          repoLine.textContent = 'No worktree data yet'
+          showStateBanner(
+            'Starting GitHub Explorer',
+            'Focus a GitHub worktree tab. Orca loads repo Actions, PRs, and issues automatically (usually within ~30s). Branch CI lives in the native Checks panel.',
+            'muted'
+          )
+          return
+        }
+        if (isLoadingPlaceholder(bootstrap)) {
+          repoLine.textContent = workspaceCtx
+            ? workspaceCtx.displayName + ' · branch ' + workspaceCtx.branch
+            : 'Focused worktree'
+          showStateBanner(
+            'Loading GitHub data',
+            'Orca is fetching Actions, PRs, and issues for this worktree. Repo-wide activity appears here; use Checks for this branch’s CI detail.',
+            'muted'
+          )
+          return
+        }
+        if (bootstrap.error && !bootstrap.repo) {
+          repoLine.textContent = workspaceCtx
+            ? workspaceCtx.displayName + ' · branch ' + workspaceCtx.branch
+            : 'Focused worktree'
+          showStateBanner(
+            'GitHub data unavailable',
+            bootstrap.error + ' Focus a mapped GitHub worktree tab; data syncs automatically within a few seconds.',
+            'error'
+          )
+          return
+        }
+        if (!bootstrap.repo) {
+          repoLine.textContent = 'Focused worktree'
+          showStateBanner(
+            'GitHub data unavailable',
+            bootstrap.error || 'Focus a mapped GitHub worktree (git origin + Orca repo).',
+            'error'
+          )
+          return
+        }
+        // Keep showing the last repo when focus moves elsewhere: the worker rewrites panel.html (Orca remounts)
+        // only if the new worktree has GitHub data, and reloading here would only reset the user's tab.
+        var scopeStale = bootstrap.repo && workspaceCtx && !focusScopeMatches(workspaceCtx, bootstrap)
+        showMainChrome()
+        bootstrap.workflowRuns = bootstrap.workflowRuns || []
+        bootstrap.workflows = bootstrap.workflows || []
+        bootstrap.pullRequests = bootstrap.pullRequests || []
+        bootstrap.issues = bootstrap.issues || []
+        bootstrap.issueBodyByNumber = bootstrap.issueBodyByNumber || {}
+        bootstrap.prBodyByNumber = bootstrap.prBodyByNumber || {}
+        bootstrap.jobsByRunId = bootstrap.jobsByRunId || {}
+        focusedBranch = bootstrap.repo.branch
+        updateRepoLineFromOrca()
+        var counts =
+          bootstrap.workflows.length +
+          ' workflows · ' +
+          bootstrap.workflowRuns.length +
+          ' runs · ' +
+          bootstrap.pullRequests.length +
+          ' PR · ' +
+          bootstrap.issues.length +
+          ' issues'
+        var refreshHint = hasActiveWorkflowRuns(bootstrap) ? ' · auto ~8s' : ' · auto ~30s'
+        var statusLine =
+          counts + ' · updated ' + bootstrap.generatedAt.replace('T', ' ').slice(0, 19) + refreshHint
+        if (scopeStale) {
+          statusLine = 'Showing ' + bootstrap.repo.fullName + ' (focused «' + workspaceCtx.displayName + '») · ' + statusLine
+        }
+        var dataStale = bootstrapAgeMs(bootstrap) > DATA_STALE_WARN_MS
+        if (dataStale) {
+          statusLine =
+            'Data may be stale (last sync ' +
+            Math.round(bootstrapAgeMs(bootstrap) / 60000) +
+            'm ago) — waiting for the worker · ' +
+            statusLine
+        }
+        setStatus(statusLine, dataStale)
+        if (itemDetailOpen && activeTab === 'issues' && selectedIssue != null) {
+          var currentIssue = (bootstrap.issues || []).find(function (i) {
+            return i.number === selectedIssue
+          })
+          if (currentIssue) {
+            enterIssueDetail(currentIssue, true)
+            return
+          }
+          exitFullDetail(false)
+        }
+        if (itemDetailOpen && activeTab === 'prs' && selectedPr != null) {
+          var currentPr = (bootstrap.pullRequests || []).find(function (p) {
+            return p.number === selectedPr
+          })
+          if (currentPr) {
+            enterPrDetail(currentPr, true)
+            return
+          }
+          exitFullDetail(false)
+        }
+        if (runDetailOpen && selectedRun != null && activeTab === 'actions') {
+          var currentRun = (bootstrap.workflowRuns || []).find(function (r) {
+            return r.id === selectedRun
+          })
+          if (currentRun) {
+            enterRunDetail(currentRun, true)
+            return
+          }
+          exitFullDetail(false)
+        }
+        renderActiveList()
+      }
+
+      function renderActiveList() {
+        if (!bootstrap || !bootstrap.repo) return
+        if (activeTab === 'actions') renderActions(bootstrap.workflows, bootstrap.workflowRuns)
+        if (activeTab === 'prs') renderPrs(bootstrap.pullRequests)
+        if (activeTab === 'issues') renderIssues(bootstrap.issues)
+      }
+
+      function runStatusLabel(run) {
+        if (run.status === 'in_progress' || run.status === 'queued' || run.status === 'pending') {
+          return 'running'
+        }
+        if (run.conclusion === 'success') return 'success'
+        if (run.conclusion === 'failure') return 'failure'
+        if (run.conclusion === 'cancelled') return 'cancelled'
+        return run.conclusion || run.status || 'unknown'
+      }
+
+      function runStatusClass(label) {
+        if (label === 'running') return 'status-working'
+        if (label === 'success') return 'status-idle'
+        if (label === 'failure') return 'error'
+        return ''
+      }
+
+      function actionsRunMatchesFilter(run, q) {
+        var hay = (run.name + ' ' + run.headBranch + ' ' + run.event).toLowerCase()
+        return !q || hay.indexOf(q) !== -1
+      }
+
+      function appendActionRunRow(ul, run, workflows, runs) {
+        var label = runStatusLabel(run)
+        var li = document.createElement('li')
+        li.className = 'selectable'
+        if (selectedRun === run.id) li.setAttribute('aria-selected', 'true')
+        var title = run.displayTitle || run.name
+        var runNo = run.runNumber != null ? run.runNumber : run.id
+        var dotClass =
+          label === 'success' ? 'success' : label === 'failure' ? 'failure' : label === 'running' ? 'running' : ''
+        li.innerHTML =
+          '<div class="check-row"><span class="chev" aria-hidden="true">›</span>' +
+          '<span class="status-dot ' +
+          dotClass +
+          '" aria-hidden="true"></span>' +
+          '<span class="row-title">' +
+          escapeHtml(title) +
+          '</span><span class="row-meta ' +
+          runStatusClass(label) +
+          '">' +
+          escapeHtml(label) +
+          '</span></div><div class="row-branch-line">' +
+          branchPillHtml(run.headBranch) +
+          '<span class="row-meta">#' +
+          escapeHtml(String(runNo)) +
+          ' · ' +
+          escapeHtml(run.event) +
+          (run.headSha ? ' · ' + escapeHtml(shortSha(run.headSha)) : '') +
+          ' · ' +
+          escapeHtml(run.createdAt.replace('T', ' ').slice(0, 16)) +
+          '</span></div>'
+        li.addEventListener('click', function () {
+          selectedRun = run.id
+          selectedPr = null
+          selectedIssue = null
+          renderActions(workflows, runs)
+          scrollListItemIntoView(li)
+          enterRunDetail(run)
+        })
+        ul.appendChild(li)
+      }
+
+      function updateActionsListFoot(root, runs) {
+        var wrap = root.querySelector('.list-foot-wrap')
+        if (!wrap) {
+          wrap = document.createElement('div')
+          wrap.className = 'list-foot-wrap'
+          root.appendChild(wrap)
+        }
+        wrap.innerHTML = ''
+        var synced = (runs || []).length
+        var foot = document.createElement('p')
+        foot.className = 'muted list-foot'
+        if (synced >= SYNC_RUNS_CAP) {
+          foot.textContent =
+            'End of list — newest ' +
+            SYNC_RUNS_CAP +
+            ' runs (plugin cap). Scrolling cannot load older runs; use GitHub Actions or Orca Checks.'
+        } else {
+          foot.textContent =
+            'End of list — ' +
+            synced +
+            ' runs loaded (up to ' +
+            SYNC_RUNS_CAP +
+            ' per sync). Background refresh ~30s (~8s while CI runs); use ↻ Refresh context.'
+        }
+        wrap.appendChild(foot)
+        var actions = document.createElement('div')
+        actions.className = 'list-foot-actions'
+        var btn = document.createElement('button')
+        btn.type = 'button'
+        btn.textContent = synced >= SYNC_RUNS_CAP ? 'Auto-refresh info' : 'Refresh info'
+        btn.addEventListener('click', requestSyncFromPanel)
+        actions.appendChild(btn)
+        wrap.appendChild(actions)
+        var sentinel = document.createElement('div')
+        sentinel.id = 'actions-list-end'
+        sentinel.className = 'list-sentinel'
+        sentinel.setAttribute('aria-hidden', 'true')
+        wrap.appendChild(sentinel)
+        ensureActionsEndObserver()
+      }
+
+      function renderActions(workflows, runs) {
+        var root = document.getElementById('panel-actions')
+        root.innerHTML = ''
+        var q = filterText()
+        if (!runs.length) {
+          root.innerHTML =
+            '<p class="muted">No workflow runs returned. Check repo Actions tab on GitHub and token scopes (repo + actions:read).</p>'
+          return
+        }
+        var ul = document.createElement('ul')
+        var shown = 0
+        runs.forEach(function (run) {
+          if (!actionsRunMatchesFilter(run, q)) return
+          shown += 1
+          appendActionRunRow(ul, run, workflows, runs)
+        })
+        if (q && shown === 0) {
+          root.innerHTML = '<p class="muted">No runs match the filter.</p>'
+          return
+        }
+        root.appendChild(ul)
+        updateActionsListFoot(root, runs)
+      }
+
+      function renderPrs(prs) {
+        var ul = document.getElementById('list-prs')
+        ul.innerHTML = ''
+        var q = filterText()
+        prs.forEach(function (pr) {
+          var hay = ('#' + pr.number + ' ' + pr.title + ' ' + pr.headBranch).toLowerCase()
+          if (q && hay.indexOf(q) === -1) return
+          var li = document.createElement('li')
+          li.className = 'selectable'
+          if (selectedPr === pr.number) li.setAttribute('aria-selected', 'true')
+          li.innerHTML =
+            '<div class="check-row"><span class="chev" aria-hidden="true">›</span><span class="row-title">#' +
+            pr.number +
+            (pr.draft ? ' draft' : '') +
+            ' ' +
+            escapeHtml(pr.title) +
+            '</span></div><div class="row-branch-line">' +
+            branchPillHtml(pr.headBranch) +
+            '<span class="row-meta">' +
+            escapeHtml(pr.authorLogin || 'unknown') +
+            '</span></div>'
+          li.addEventListener('click', function () {
+            selectedPr = pr.number
+            selectedRun = null
+            selectedIssue = null
+            renderPrs(prs)
+            scrollListItemIntoView(li)
+            enterPrDetail(pr)
+          })
+          ul.appendChild(li)
+        })
+      }
+
+      function renderIssues(issues) {
+        var ul = document.getElementById('list-issues')
+        ul.innerHTML = ''
+        var q = filterText()
+        issues.forEach(function (issue) {
+          var hay = ('#' + issue.number + ' ' + issue.title).toLowerCase()
+          if (q && hay.indexOf(q) === -1) return
+          var li = document.createElement('li')
+          li.className = 'selectable'
+          li.setAttribute('role', 'option')
+          if (selectedIssue === issue.number) li.setAttribute('aria-selected', 'true')
+          li.innerHTML =
+            '<div class="check-row"><span class="chev" aria-hidden="true">›</span><span class="row-title">#' +
+            issue.number +
+            ' ' +
+            escapeHtml(issue.title) +
+            '</span></div><div class="row-meta">' +
+            escapeHtml(issue.state) +
+            ' · ' +
+            escapeHtml(issue.authorLogin || 'unknown') +
+            '</div>'
+          li.addEventListener('click', function () {
+            selectedIssue = issue.number
+            selectedPr = null
+            selectedRun = null
+            renderIssues(issues)
+            scrollListItemIntoView(li)
+            enterIssueDetail(issue)
+          })
+          ul.appendChild(li)
+        })
+      }
+
+      function showListChromeForDetail(mode) {
+        document.getElementById('list-chrome').hidden = true
+        document.getElementById('run-detail-view').hidden = mode !== 'run'
+        document.getElementById('item-detail-view').hidden = mode !== 'item'
+      }
+
+      function exitFullDetail(clearSelection) {
+        runDetailOpen = false
+        itemDetailOpen = false
+        document.getElementById('run-detail-view').hidden = true
+        document.getElementById('item-detail-view').hidden = true
+        document.getElementById('list-chrome').hidden = false
+        if (clearSelection) {
+          selectedRun = null
+          selectedIssue = null
+          selectedPr = null
+        }
+        detailUrl = null
+      }
+
+      function enterIssueDetail(issue, skipListToggle) {
+        itemDetailOpen = true
+        runDetailOpen = false
+        showListChromeForDetail('item')
+        selectedIssue = issue.number
+        selectedPr = null
+        selectedRun = null
+        detailUrl = issue.url
+        document.getElementById('item-detail-kind').textContent = 'Issue #' + issue.number + ' details'
+        document.getElementById('item-detail-title').textContent = issue.title
+        document.getElementById('item-detail-sub').innerHTML =
+          '<span class="row-meta">#' +
+          escapeHtml(String(issue.number)) +
+          ' · ' +
+          escapeHtml(issue.state) +
+          ' · ' +
+          escapeHtml(issue.authorLogin || 'unknown') +
+          ' · ' +
+          escapeHtml(formatWhen(issue.updatedAt)) +
+          '</span>'
+        var meta = document.getElementById('item-detail-meta')
+        meta.innerHTML =
+          metaRow('Number', '#' + issue.number) +
+          metaRow('State', issue.state) +
+          metaRow('Author', issue.authorLogin || 'unknown') +
+          metaRow('Updated', formatWhen(issue.updatedAt)) +
+          metaRow('Labels', (issue.labels || []).join(', ') || 'None')
+        var body =
+          (bootstrap.issueBodyByNumber && bootstrap.issueBodyByNumber[String(issue.number)]) || ''
+        renderItemDescription(body)
+        document.getElementById('item-detail-copy').hidden = false
+        document.getElementById('item-detail-work').hidden = false
+        resetDetailScroll()
+      }
+
+      function enterPrDetail(pr, skipListToggle) {
+        itemDetailOpen = true
+        runDetailOpen = false
+        showListChromeForDetail('item')
+        selectedPr = pr.number
+        selectedIssue = null
+        selectedRun = null
+        detailUrl = pr.url
+        document.getElementById('item-detail-kind').textContent = 'PR #' + pr.number + ' details'
+        document.getElementById('item-detail-title').textContent = pr.title
+        document.getElementById('item-detail-sub').innerHTML =
+          branchPillHtml(pr.headBranch) +
+          ' <span class="row-meta">#' +
+          escapeHtml(String(pr.number)) +
+          (pr.draft ? ' draft' : '') +
+          ' · ' +
+          escapeHtml(pr.state) +
+          ' · ' +
+          escapeHtml(pr.authorLogin || 'unknown') +
+          ' · ' +
+          escapeHtml(formatWhen(pr.updatedAt)) +
+          '</span>'
+        var prMeta = document.getElementById('item-detail-meta')
+        prMeta.innerHTML =
+          metaRow('Number', '#' + pr.number) +
+          metaRow('State', pr.state + (pr.draft ? ' (draft)' : '')) +
+          metaRow('Branch', pr.headBranch) +
+          metaRow('Author', pr.authorLogin || 'unknown') +
+          metaRow('Updated', formatWhen(pr.updatedAt))
+        var body = (bootstrap.prBodyByNumber && bootstrap.prBodyByNumber[String(pr.number)]) || ''
+        renderItemDescription(body)
+        document.getElementById('item-detail-copy').hidden = true
+        document.getElementById('item-detail-work').hidden = true
+        resetDetailScroll()
+      }
+
+      function formatWhen(iso) {
+        if (!iso) return '—'
+        return iso.replace('T', ' ').slice(0, 19)
+      }
+
+      function workflowNameForRun(run) {
+        var wf = (bootstrap.workflows || []).find(function (w) {
+          return w.id === run.workflowId
+        })
+        return (wf && wf.name) || run.name || 'Workflow'
+      }
+
+      function jobGroupKey(job) {
+        if (job.conclusion) return job.conclusion
+        if (job.status === 'in_progress' || job.status === 'queued') return 'in progress'
+        return job.status || 'unknown'
+      }
+
+      function jobGroupLabel(key, count) {
+        var labels = {
+          success: 'Succeeded',
+          failure: 'Failed',
+          cancelled: 'Cancelled',
+          skipped: 'Skipped',
+          'in progress': 'In progress'
+        }
+        var name = labels[key] || key
+        return name + ' (' + count + ')'
+      }
+
+      function displayJobName(name) {
+        return String(name || '')
+          .replace(/https?:\/\/[^\s]+/g, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim()
+      }
+
+      function enterRunDetail(run, skipListToggle) {
+        runDetailOpen = true
+        itemDetailOpen = false
+        showListChromeForDetail('run')
+        selectedRun = run.id
+        selectedPr = null
+        selectedIssue = null
+        detailUrl = run.url
+        var title = run.displayTitle || run.name
+        document.getElementById('run-detail-title').textContent = title
+        var label = runStatusLabel(run)
+        var runNo = run.runNumber != null ? run.runNumber : run.id
+        document.getElementById('run-detail-sub').innerHTML =
+          branchPillHtml(run.headBranch) +
+          ' <span class="row-meta">#' +
+          escapeHtml(String(runNo)) +
+          ' · ' +
+          escapeHtml(run.event) +
+          (run.headSha ? ' · ' + escapeHtml(shortSha(run.headSha)) : '') +
+          '</span>'
+        var meta = document.getElementById('run-detail-meta')
+        meta.innerHTML =
+          metaRow('Status', label) +
+          metaRow('Workflow', workflowNameForRun(run)) +
+          metaRow('Started', formatWhen(run.createdAt)) +
+          metaRow('Updated', formatWhen(run.updatedAt)) +
+          metaRow('Run ID', String(run.id)) +
+          (run.workflowId != null ? metaRow('Workflow ID', String(run.workflowId)) : '')
+        var jobs = (bootstrap.jobsByRunId && bootstrap.jobsByRunId[String(run.id)]) || []
+        var jobsRoot = document.getElementById('run-detail-jobs')
+        var summaryEl = document.getElementById('run-detail-jobs-summary')
+        jobsRoot.innerHTML = ''
+        if (!jobs.length) {
+          summaryEl.textContent = 'No jobs yet — wait for auto-refresh.'
+        } else {
+          var counts = {}
+          jobs.forEach(function (job) {
+            var k = jobGroupKey(job)
+            counts[k] = (counts[k] || 0) + 1
+          })
+          summaryEl.textContent =
+            jobs.length +
+            ' job(s) · ' +
+            Object.keys(counts)
+              .map(function (k) {
+                return counts[k] + ' ' + k
+              })
+              .join(' · ')
+          var groups = {}
+          jobs.forEach(function (job) {
+            var k = jobGroupKey(job)
+            if (!groups[k]) groups[k] = []
+            groups[k].push(job)
+          })
+          Object.keys(groups)
+            .sort()
+            .forEach(function (key) {
+              var groupJobs = groups[key]
+              var details = document.createElement('details')
+              details.className = 'job-group'
+              details.open = key === 'failure' || key === 'in progress' || groupJobs.length <= 3
+              var summary = document.createElement('summary')
+              summary.textContent = jobGroupLabel(key, groupJobs.length)
+              details.appendChild(summary)
+              var ul = document.createElement('ul')
+              groupJobs.forEach(function (job) {
+                var jLabel = job.conclusion || job.status || 'unknown'
+                var li = document.createElement('li')
+                li.className = 'selectable'
+                li.innerHTML =
+                  '<span class="row-title">' +
+                  escapeHtml(displayJobName(job.name)) +
+                  '</span><div class="row-meta ' +
+                  runStatusClass(jLabel === 'success' ? 'success' : jLabel === 'failure' ? 'failure' : '') +
+                  '">' +
+                  escapeHtml(jLabel) +
+                  (job.startedAt ? ' · ' + escapeHtml(formatWhen(job.startedAt)) : '') +
+                  (job.completedAt ? ' → ' + escapeHtml(formatWhen(job.completedAt)) : '') +
+                  '</div>'
+                appendJobStepsAndAnnotations(li, job)
+                ul.appendChild(li)
+              })
+              details.appendChild(ul)
+              jobsRoot.appendChild(details)
+            })
+        }
+        resetDetailScroll()
+      }
+
+      function stepStatusLabel(step) {
+        return step.conclusion || step.status || 'unknown'
+      }
+
+      function appendJobStepsAndAnnotations(li, job) {
+        var steps = job.steps || []
+        if (steps.length) {
+          var stepsUl = document.createElement('ul')
+          stepsUl.className = 'job-steps'
+          steps.forEach(function (step) {
+            var sLabel = stepStatusLabel(step)
+            var sLi = document.createElement('li')
+            sLi.innerHTML =
+              '<span class="row-title">' +
+              escapeHtml(String(step.number) + '. ' + step.name) +
+              '</span><div class="row-meta ' +
+              runStatusClass(sLabel === 'success' ? 'success' : sLabel === 'failure' ? 'failure' : '') +
+              '">' +
+              escapeHtml(sLabel) +
+              (step.startedAt ? ' · ' + escapeHtml(formatWhen(step.startedAt)) : '') +
+              '</div>'
+            stepsUl.appendChild(sLi)
+          })
+          li.appendChild(stepsUl)
+        }
+        var annotations = job.annotations || []
+        if (annotations.length) {
+          var annUl = document.createElement('ul')
+          annUl.className = 'job-annotations'
+          annotations.forEach(function (ann) {
+            var line =
+              ann.startLine != null
+                ? ann.startLine + (ann.endLine != null && ann.endLine !== ann.startLine ? '-' + ann.endLine : '')
+                : ''
+            var aLi = document.createElement('li')
+            aLi.innerHTML =
+              '<div class="row-meta ' +
+              (ann.level === 'failure' ? 'error' : '') +
+              '">' +
+              escapeHtml(ann.level) +
+              (line ? ' · ' + escapeHtml(ann.path + ':' + line) : ann.path ? ' · ' + escapeHtml(ann.path) : '') +
+              '</div><div class="row-title">' +
+              escapeHtml(ann.message || ann.title || '') +
+              '</div>'
+            annUl.appendChild(aLi)
+          })
+          li.appendChild(annUl)
+        }
+      }
+
+      function metaRow(label, value) {
+        return (
+          '<div class="meta-row"><span class="meta-label">' +
+          escapeHtml(label) +
+          '</span><span class="meta-value">' +
+          escapeHtml(String(value)) +
+          '</span></div>'
+        )
+      }
+
+      document.getElementById('tab-actions').addEventListener('click', function () {
+        setTab('actions')
+      })
+      document.getElementById('tab-prs').addEventListener('click', function () {
+        setTab('prs')
+      })
+      document.getElementById('tab-issues').addEventListener('click', function () {
+        setTab('issues')
+      })
+      document.getElementById('item-detail-back').addEventListener('click', function () {
+        exitFullDetail(false)
+        renderActiveList()
+      })
+      document.getElementById('item-detail-refresh-hint').addEventListener('click', function () {
+        notifyAutoRefresh('Issue/PR detail')
+      })
+      document.getElementById('item-detail-copy-url').addEventListener('click', function () {
+        copyGithubUrl(detailUrl)
+      })
+      document.getElementById('item-detail-copy').addEventListener('click', function () {
+        if (!bootstrap || !selectedIssue) return
+        var md = bootstrap.contextByNumber && bootstrap.contextByNumber[String(selectedIssue)]
+        if (!md) {
+          showCopyBox(
+            'Context for #' + selectedIssue + ' is not prefetched (only the newest issues are). Use Copy GitHub link instead.',
+            'Context unavailable · Esc to close'
+          )
+          return
+        }
+        copyText(md, 'Context copied.')
+      })
+      document.getElementById('item-detail-work').addEventListener('click', function () {
+        if (!selectedIssue || !bootstrap || !bootstrap.repo) return
+        // Panels cannot run commands or the orca CLI; hand the user the exact command instead.
+        showCopyBox(
+          (/Linux/i.test(navigator.platform) ? 'orca-ide' : 'orca') + ' worktree create --repo id:' +
+            bootstrap.repo.orcaRepoId +
+            ' --name issue-' +
+            selectedIssue +
+            ' --issue ' +
+            selectedIssue,
+          'Run in a terminal to create a worktree for #' + selectedIssue + ' · Ctrl+C or ⌘C to copy'
+        )
+      })
+      document.getElementById('run-detail-back').addEventListener('click', function () {
+        exitFullDetail(false)
+        renderActiveList()
+      })
+      document.getElementById('run-detail-refresh-hint').addEventListener('click', function () {
+        notifyAutoRefresh('Run detail')
+      })
+      document.getElementById('run-detail-copy-url').addEventListener('click', function () {
+        copyGithubUrl(detailUrl)
+      })
+      document.getElementById('run-detail-checks').addEventListener('click', notifyChecksHelp)
+
+      document.getElementById('filter').addEventListener('input', function () {
+        saveUiState()
+        renderActiveList()
+      })
+
+      function refreshContextAction() {
+        renderAfterWorkspace()
+      }
+
+      document.getElementById('refresh-ctx').addEventListener('click', refreshContextAction)
+      document.getElementById('state-retry').addEventListener('click', refreshContextAction)
+      document.getElementById('state-sync-hint').addEventListener('click', function () {
+        notifyAutoRefresh()
+      })
+      document.getElementById('state-checks-hint').addEventListener('click', notifyChecksHelp)
+
+      // Orca's sandboxed iframe has no clipboard permission, so show the text pre-selected near the
+      // viewport bottom: one ⌘C copies it. If a programmatic copy does succeed, say so in the same box.
+      // Rendered inline right under the clicked button row: Orca may size the iframe taller than the
+      // visible sidebar, so fixed positioning can land off-screen.
+      var lastClickedButton = null
+      document.addEventListener(
+        'click',
+        function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest('button') : null
+          if (btn && !document.getElementById('copy-box').contains(btn)) lastClickedButton = btn
+        },
+        true
+      )
+
+      function showCopyBox(text, hint) {
+        var box = document.getElementById('copy-box')
+        var ta = document.getElementById('copy-box-text')
+        var row = lastClickedButton && lastClickedButton.parentElement
+        if (row && row !== box && !box.contains(row) && row !== document.body) row.insertAdjacentElement('afterend', box)
+        document.getElementById('copy-box-hint').textContent = hint
+        ta.value = text
+        box.hidden = false
+        box.scrollIntoView({ block: 'nearest' })
+        ta.focus()
+        ta.select()
+      }
+
+      function hideCopyBox() {
+        document.getElementById('copy-box').hidden = true
+      }
+
+      function copyText(text, okMessage) {
+        showCopyBox(text, 'Press Ctrl+C or ⌘C to copy · Esc to close')
+        var copied = false
+        try {
+          copied = document.execCommand('copy')
+        } catch (e) {
+          copied = false
+        }
+        if (copied) document.getElementById('copy-box-hint').textContent = (okMessage || 'Copied.') + ' · Esc to close'
+      }
+
+      document.getElementById('copy-box-close').addEventListener('click', hideCopyBox)
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !document.getElementById('copy-box').hidden) hideCopyBox()
+      })
+
+      var uiState = loadUiState()
+      if (typeof uiState.filter === 'string') document.getElementById('filter').value = uiState.filter
+      setTab(uiState.tab === 'prs' || uiState.tab === 'issues' ? uiState.tab : 'actions')
+      renderAfterWorkspace()
+      var polling = false
+      setInterval(async function () {
+        if (polling || document.hidden) return
+        polling = true
+        try {
+          var stored = await loadBootstrapFromStorage()
+          if (stored && (!bootstrap || stored.generatedAt !== bootstrap.generatedAt)) {
+            bootstrap = stored
+            await loadWorkspaceCtx()
+            render(false)
+          }
+        } finally {
+          polling = false
+        }
+      }, 3000)
+    </script>
+  </body>
+</html>

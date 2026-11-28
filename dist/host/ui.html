@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitHub Explorer</title>
+    <style>
+      :root {
+        font-family: system-ui, sans-serif;
+        font-size: 14px;
+        color: #e6edf3;
+        background: #0d1117;
+      }
+      body {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 280px 1fr;
+        min-height: 100vh;
+      }
+      aside {
+        border-right: 1px solid #30363d;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      main {
+        padding: 16px 20px;
+        overflow: auto;
+      }
+      input,
+      button,
+      select {
+        font: inherit;
+      }
+      input,
+      select {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid #30363d;
+        background: #161b22;
+        color: inherit;
+      }
+      button {
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid #30363d;
+        background: #21262d;
+        color: inherit;
+        cursor: pointer;
+      }
+      button.primary {
+        background: #238636;
+        border-color: #238636;
+      }
+      .issues {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        flex: 1;
+        overflow: auto;
+      }
+      .issues li {
+        padding: 8px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .issues li:hover,
+      .issues li[aria-selected='true'] {
+        background: #161b22;
+      }
+      .muted {
+        color: #8b949e;
+      }
+      .labels span {
+        display: inline-block;
+        margin-right: 4px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: #21262d;
+        font-size: 12px;
+      }
+      pre {
+        white-space: pre-wrap;
+        background: #161b22;
+        padding: 12px;
+        border-radius: 8px;
+        border: 1px solid #30363d;
+      }
+      .toolbar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+      .error {
+        color: #ff7b72;
+      }
+      #detail-markdown {
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <div id="session-gate">
+        <strong>Session</strong>
+        <input id="session-code" type="text" placeholder="Paste code from Orca notification" autocomplete="off" />
+        <button id="session-connect" type="button">Connect</button>
+        <p id="session-status" class="muted" role="status"></p>
+      </div>
+      <div id="app-shell" hidden>
+      <strong>Repositories</strong>
+      <input id="repo-filter" type="search" placeholder="Filter repos" aria-label="Filter repositories" />
+      <button id="reload-repos" type="button">Reload repos</button>
+      <select id="repo-select" aria-label="Active repository"></select>
+      <strong>Issues</strong>
+      <input id="issue-query" type="search" placeholder="Search (GitHub syntax)" aria-label="Issue search" />
+      <button id="search-issues" type="button">Search</button>
+      <ul id="issue-list" class="issues" role="listbox" aria-label="Issues"></ul>
+      </div>
+    </aside>
+    <main id="main-shell" hidden>
+      <div id="status" class="muted" role="status"></div>
+      <div class="toolbar">
+        <button id="copy-context" type="button">Copy Context</button>
+        <button id="work-preview" type="button">Work on Issue (preview)</button>
+        <button id="work-confirm" type="button" class="primary">Confirm worktree</button>
+        <a id="open-github" href="#" rel="noopener">Open on GitHub</a>
+      </div>
+      <h1 id="issue-title">Select an issue</h1>
+      <div id="issue-meta" class="muted"></div>
+      <div id="labels" class="labels"></div>
+      <article id="detail-markdown"></article>
+      <h2>Comments</h2>
+      <div id="comments"></div>
+      <h2>Traceability</h2>
+      <pre id="relationships"></pre>
+    </main>
+    <script>
+      'use strict'
+      var RPC_STORAGE_KEY = 'orca-gh-rpc-token'
+      var state = {
+        owner: '',
+        repo: '',
+        host: null,
+        number: null,
+        preview: null,
+        confirmNonce: null,
+        selectedIssueKey: null
+      }
+
+      function clearWorkPreview() {
+        state.preview = null
+        state.confirmNonce = null
+      }
+
+      function issueKey(issue) {
+        return issue.repository.owner + '/' + issue.repository.repo + '#' + issue.number
+      }
+
+      function setStatus(text, isError) {
+        var el = document.getElementById('status')
+        el.textContent = text
+        el.className = isError ? 'error' : 'muted'
+      }
+
+      function setSessionStatus(text, isError) {
+        var el = document.getElementById('session-status')
+        el.textContent = text
+        el.className = isError ? 'error' : 'muted'
+      }
+
+      function connectSession() {
+        var code = document.getElementById('session-code').value.trim()
+        if (!code) {
+          setSessionStatus('Paste the session code from the Orca notification (⌘J → Start UI server).', true)
+          return
+        }
+        setSessionStatus('Connecting…', false)
+        exchangeCode(code)
+          .then(function () {
+            setSessionStatus('', false)
+            showAppShell()
+            loadRepos()
+            refreshRelationships()
+          })
+          .catch(function (err) {
+            setSessionStatus(String(err.message || err), true)
+          })
+      }
+
+      function rpcToken() {
+        return sessionStorage.getItem(RPC_STORAGE_KEY) || ''
+      }
+
+      function exchangeCode(code) {
+        return fetch('/session/exchange', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: code })
+        })
+          .then(function (res) {
+            return res.json()
+          })
+          .then(function (body) {
+            if (!body.ok || !body.value || !body.value.token) {
+              throw new Error(body.error || 'invalid session code')
+            }
+            sessionStorage.setItem(RPC_STORAGE_KEY, body.value.token)
+            return body.value.token
+          })
+      }
+
+      function showAppShell() {
+        document.getElementById('session-gate').hidden = true
+        document.getElementById('app-shell').hidden = false
+        document.getElementById('main-shell').hidden = false
+      }
+
+      function bootSession() {
+        if (rpcToken()) {
+          showAppShell()
+          return Promise.resolve()
+        }
+        var params = new URLSearchParams(window.location.search)
+        var fromUrl = params.get('code')
+        if (fromUrl) {
+          return exchangeCode(fromUrl).then(function () {
+            showAppShell()
+            window.history.replaceState({}, '', window.location.pathname)
+          })
+        }
+        document.getElementById('session-connect').addEventListener('click', connectSession)
+        document.getElementById('session-code').addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') connectSession()
+        })
+        return Promise.resolve()
+      }
+
+      function rpc(method, params) {
+        return fetch('/rpc', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + rpcToken()
+          },
+          body: JSON.stringify({ method: method, params: params || {} })
+        }).then(function (res) {
+          return res.json()
+        })
+      }
+
+      function selectIssue(issue) {
+        clearWorkPreview()
+        state.owner = issue.repository.owner
+        state.repo = issue.repository.repo
+        state.host = issue.repository.host || null
+        state.number = issue.number
+        state.selectedIssueKey = issueKey(issue)
+        var list = document.getElementById('issue-list')
+        list.querySelectorAll('li').forEach(function (li) {
+          li.setAttribute('aria-selected', li.dataset.issueKey === state.selectedIssueKey ? 'true' : 'false')
+        })
+        loadIssue()
+      }
+
+      function renderIssues(items) {
+        var list = document.getElementById('issue-list')
+        list.innerHTML = ''
+        items.forEach(function (issue) {
+          var li = document.createElement('li')
+          li.setAttribute('role', 'option')
+          li.tabIndex = 0
+          li.dataset.issueKey = issueKey(issue)
+          li.textContent =
+            issue.repository.owner +
+            '/' +
+            issue.repository.repo +
+            ' #' +
+            issue.number +
+            ' ' +
+            issue.title
+          li.addEventListener('click', function () {
+            selectIssue(issue)
+          })
+          li.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              selectIssue(issue)
+            }
+          })
+          list.appendChild(li)
+        })
+      }
+
+      function escapeHtml(text) {
+        return String(text)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+      }
+
+      function renderMarkdownish(text) {
+        return escapeHtml(text).replace(/\n/g, '<br/>')
+      }
+
+      function loadIssue() {
+        if (!state.owner || !state.repo || !state.number) return
+        setStatus('Loading issue…')
+        var issueParams = { owner: state.owner, repo: state.repo, number: state.number }
+        if (state.host) issueParams.host = state.host
+        rpc('getIssue', issueParams)
+          .then(function (res) {
+            if (!res.ok) throw new Error(res.error || 'failed')
+            var issue = res.value
+            document.getElementById('issue-title').textContent = '#' + issue.number + ' ' + issue.title
+            document.getElementById('issue-meta').textContent =
+              issue.state.toUpperCase() +
+              ' · ' +
+              (issue.authorLogin || 'unknown') +
+              ' · updated ' +
+              issue.updatedAt
+            var labels = document.getElementById('labels')
+            labels.innerHTML = issue.labels.map(function (l) {
+              return '<span>' + escapeHtml(l) + '</span>'
+            }).join('')
+            document.getElementById('detail-markdown').innerHTML = renderMarkdownish(issue.body || '')
+            if (issue.commentsTruncated) {
+              setStatus('Comments truncated at ' + issue.comments.length + '; open on GitHub for full thread.')
+            }
+            document.getElementById('comments').innerHTML = issue.comments
+              .map(function (c) {
+                return (
+                  '<section><h3>' +
+                  escapeHtml(c.authorLogin || 'unknown') +
+                  '</h3><div class="muted">' +
+                  escapeHtml(c.createdAt) +
+                  '</div><div>' +
+                  renderMarkdownish(c.body) +
+                  '</div></section>'
+                )
+              })
+              .join('')
+            document.getElementById('open-github').href = issue.url
+            setStatus('')
+            refreshRelationships()
+          })
+          .catch(function (err) {
+            setStatus(String(err.message || err), true)
+          })
+      }
+
+      function refreshRelationships() {
+        rpc('listRelationships').then(function (res) {
+          if (!res.ok) return
+          document.getElementById('relationships').textContent = JSON.stringify(res.value, null, 2)
+        })
+      }
+
+      function loadRepos() {
+        var q = document.getElementById('repo-filter').value.trim()
+        setStatus('Loading repositories…')
+        rpc('listRepos', { query: q, page: 1 })
+          .then(function (res) {
+            if (!res.ok) throw new Error(res.error || 'failed')
+            var select = document.getElementById('repo-select')
+            select.innerHTML = ''
+            res.value.items.forEach(function (row) {
+              var opt = document.createElement('option')
+              opt.value = row.ref.owner + '/' + row.ref.repo
+              opt.textContent = row.fullName
+              select.appendChild(opt)
+            })
+            if (select.options.length) {
+              var parts = select.value.split('/')
+              state.owner = parts[0]
+              state.repo = parts[1]
+            }
+            setStatus('')
+          })
+          .catch(function (err) {
+            setStatus(String(err.message || err), true)
+          })
+      }
+
+      document.getElementById('repo-select').addEventListener('change', function (event) {
+        var value = event.target.value.split('/')
+        state.owner = value[0]
+        state.repo = value[1]
+        state.number = null
+        clearWorkPreview()
+      })
+
+      document.getElementById('reload-repos').addEventListener('click', loadRepos)
+      document.getElementById('search-issues').addEventListener('click', function () {
+        if (!state.owner || !state.repo) {
+          setStatus('Select a repository first', true)
+          return
+        }
+        var q =
+          document.getElementById('issue-query').value.trim() ||
+          'repo:' + state.owner + '/' + state.repo + ' is:issue is:open'
+        setStatus('Searching…')
+        rpc('searchIssues', { q: q })
+          .then(function (res) {
+            if (!res.ok) throw new Error(res.error || 'failed')
+            renderIssues(res.value.items)
+            setStatus(res.value.items.length + ' results')
+          })
+          .catch(function (err) {
+            setStatus(String(err.message || err), true)
+          })
+      })
+
+      document.getElementById('copy-context').addEventListener('click', function () {
+        if (!state.number) return
+        rpc('copyContext', { owner: state.owner, repo: state.repo, number: state.number })
+          .then(function (res) {
+            if (!res.ok) {
+              setStatus(res.error || 'copy failed', true)
+              return
+            }
+            return navigator.clipboard.writeText(res.value.markdown).then(function () {
+              setStatus('Context copied to clipboard')
+            })
+          })
+          .catch(function (err) {
+            setStatus(String(err.message || err), true)
+          })
+      })
+
+      document.getElementById('work-preview').addEventListener('click', function () {
+        if (!state.number) return
+        rpc('workOnIssuePreview', { owner: state.owner, repo: state.repo, number: state.number })
+          .then(function (res) {
+            if (!res.ok) {
+              setStatus(res.error || 'preview failed', true)
+              return
+            }
+            state.preview = res.value
+            state.confirmNonce = res.value.confirmNonce || null
+            setStatus(JSON.stringify(res.value, null, 2))
+          })
+          .catch(function (err) {
+            setStatus(String(err.message || err), true)
+          })
+      })
+
+      document.getElementById('work-confirm').addEventListener('click', function () {
+        if (!state.preview || state.preview.status !== 'ready' || !state.confirmNonce) {
+          setStatus('Run preview first and resolve workspace ambiguity', true)
+          return
+        }
+        var label = state.owner + '/' + state.repo + '#' + state.number
+        if (
+          !window.confirm(
+            'Create Orca worktree for ' + label + '? No agent will start automatically.'
+          )
+        ) {
+          return
+        }
+        rpc('workOnIssueConfirm', { confirmNonce: state.confirmNonce })
+          .then(function (res) {
+            if (!res.ok) {
+              setStatus(res.error || 'confirm failed', true)
+              return
+            }
+            setStatus('Worktree created: ' + res.value.created.path)
+            clearWorkPreview()
+            refreshRelationships()
+          })
+          .catch(function (err) {
+            setStatus(String(err.message || err), true)
+          })
+      })
+
+      bootSession().then(function () {
+        if (rpcToken()) {
+          loadRepos()
+          refreshRelationships()
+        }
+      })
+    </script>
+  </body>
+</html>

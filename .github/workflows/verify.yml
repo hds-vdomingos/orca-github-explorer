@@ -1,0 +1,46 @@
+name: Verify release
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check worker, launcher and empty panel cache
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+          import { tmpdir } from 'node:os'
+          import { join, delimiter } from 'node:path'
+          import { Script } from 'node:vm'
+          import activate from './dist/host/entry.js'
+          import { defaultOrcaCommand, spawnWithTimeout } from './dist/host/spawn-with-timeout.js'
+          assert.equal(typeof activate, 'function')
+          const panel = readFileSync('panel.html', 'utf8')
+          new Script(panel.match(/<script>([\s\S]*?)<\/script>/)[1])
+          const cache = JSON.parse(Buffer.from(panel.match(/data-orca-gh-bootstrap="([^"]+)"/)[1], 'base64url'))
+          assert.equal(cache.repo, null)
+          assert.equal(cache.issues.length, 0)
+          const windows = process.platform === 'win32'
+          const folder = mkdtempSync(join(tmpdir(), 'CLI smoke '))
+          const cli = defaultOrcaCommand()
+          try {
+            const executable = join(folder, windows ? 'orca.cmd' : cli)
+            writeFileSync(executable, windows ? '@echo off\r\necho %~1/%~2\r\n' : '#!/bin/sh\nprintf "%s/%s\\n" "$1" "$2"\n', {mode: 0o755})
+            process.env.PATH = folder + delimiter + process.env.PATH
+            const result = await spawnWithTimeout(cli, ['show', 'name:two words'], 5000)
+            assert.equal(result.ok, true, result.stderr)
+            assert.equal(result.stdout.trim(), 'show/name:two words')
+          } finally {
+            rmSync(folder, { recursive: true, force: true })
+          }
+          JS

@@ -1,0 +1,8 @@
+# Release notes
+
+## 0.7.10 · 2026-11-28
+
+- Fixed the sidebar staying on “Loading…” after the worker had fetched GitHub data. The panel reads Orca’s private plugin storage and picks up new snapshots while it is open.
+- The installed worker keeps repository data out of the plugin folder. The distributable starts with an empty cache and includes the compiled worker, installation guide, and MIT license.
+- Added support for the Linux Orca CLI name and Windows batch launcher. Repository matching handles Windows drive letters, UNC paths, and spaces.
+- Updated the manifest for Orca Desktop 1.4.246 or later. Orca derives the public plugin identity from the publishing repository owner. Users moving from a development copy may see a fresh approval prompt and a separate plugin cache.

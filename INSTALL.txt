@@ -1,0 +1,13 @@
+GitHub Explorer for Orca
+
+1. Install Orca Desktop 1.4.246 or later, Git and GitHub CLI on the computer running Orca.
+   Register Orca CLI under Settings > General. Verify git --version, gh auth status,
+   and orca status (orca-ide status on Linux). Use gh auth login if needed.
+2. Extract the whole ZIP into a folder you can keep on this computer.
+3. In Orca, open Settings > Plugins > Install from folder and select the extracted folder
+   containing orca-plugin.json. Enable GitHub Explorer and review its permissions.
+4. Focus a worktree with a GitHub origin and open GitHub Explorer in the sidebar.
+   Use "GitHub Explorer: Refresh now" in the command palette to request a new sync.
+
+The same archive is used on Windows, macOS and Linux. Orca runs the included
+JavaScript worker. Installing the plugin requires no separate build tools.
