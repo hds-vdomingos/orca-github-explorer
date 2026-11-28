@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.7.12 · 2026-11-28
+
+- Added screenshots of a failed CI job with a check annotation and a pull request with its branch and description.
+- Made the published plugin the default installation path in the README.
+
 ## 0.7.11 · 2026-11-28
 
 - Added marketplace previews of the Actions and Issues views using illustrative data.

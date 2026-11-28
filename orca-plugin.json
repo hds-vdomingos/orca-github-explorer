@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "github-explorer",
   "name": "GitHub Explorer",
-  "version": "0.7.11",
+  "version": "0.7.12",
   "description": "Switch worktrees and GitHub Explorer follows. Check recent CI runs, browse open PRs, and copy issue context for your coding agent from Orca’s sidebar.",
   "engines": {
     "orca": ">=1.4.246"
@@ -84,6 +84,16 @@
       "path": "media/actions.png",
       "alt": "Actions tab with example workflow runs, branches and CI results.",
       "caption": "See recent CI runs for the focused repository."
+    },
+    {
+      "path": "media/run-detail.png",
+      "alt": "Expanded failed Windows job with a failed launcher step and a file and line annotation.",
+      "caption": "Inspect a failed job, its steps, and its check annotation."
+    },
+    {
+      "path": "media/pr-detail.png",
+      "alt": "Open pull request showing its branch, author, description, verification notes, and Copy GitHub link button.",
+      "caption": "Read a pull request before opening it on GitHub."
     },
     {
       "path": "media/issue.png",

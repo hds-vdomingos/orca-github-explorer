@@ -16,13 +16,15 @@ The worker requests up to 100 entries per list. Detailed job information and iss
 
 ![Issue detail with copy context and worktree actions, using illustrative data](media/issue.png)
 
+[Inspect a failed CI job](media/run-detail.png) · [Explore a pull request](media/pr-detail.png)
+
 ## Install and use
 
 Uses your existing GitHub CLI sign-in and caches repository details in Orca’s private plugin storage.
 
 1. Install Orca Desktop 1.4.246 or later, Git, and GitHub CLI on the computer that runs the worker. Register the Orca CLI under **Settings → General**.
 2. Run `gh auth status`. If needed, run `gh auth login` with an account that can read your repository.
-3. Extract the release ZIP. In **Settings → Plugins**, install from the folder containing `orca-plugin.json`. Review the worker permissions and enable GitHub Explorer.
+3. Run `orca plugin install hds-vdomingos/orca-github-explorer` (use `orca-ide` on Linux). Review the permissions and run the approval command Orca prints. This installs the published plugin under its stable publisher identity.
 4. Focus a worktree whose Git origin points to GitHub.com. Open **GitHub Explorer** in the sidebar and select a tab.
 
 The same archive applies to Windows, macOS, and Linux desktops supported by Orca. Verify the CLI connection with `orca status` on Windows and macOS, or `orca-ide status` on Linux.

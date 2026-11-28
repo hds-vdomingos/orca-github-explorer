@@ -1,6 +1,8 @@
 """Render marketplace previews with Chrome's offline command-line renderer."""
 import base64
 import json
+import os
+import sys
 import re
 import subprocess
 import tempfile
@@ -15,6 +17,27 @@ dataset['issueBodyByNumber']['24'] = '## Current behavior\nRefreshing the Issues
 dataset['contextByNumber']['24'] = 'Keep the selected issue when refreshing.'
 titles = ['Verify the Windows launcher', 'Refresh the issue sidebar', 'Package the release archive', 'Check the empty panel cache', 'Validate the plugin manifest', 'Test repository matching']
 dataset['workflowRuns'] = [dict(id=80-i,workflowId=1,runNumber=80-i,name='Verify release',displayTitle=t,status='completed',conclusion='failure' if i==0 else 'success',event='push',headBranch='fix/windows-launcher' if i==0 else 'main',headSha=['0a4cf37','407da8b','911fb53','2e97cab','29cc741','eca42bc'][i],createdAt=dataset['generatedAt'],updatedAt=dataset['generatedAt']) for i,t in enumerate(titles)]
+pr = dict(number=37, title='Preserve the selected issue after refresh', headBranch='fix/issue-selection',
+          state='open', draft=False, authorLogin='demo-contributor', updatedAt=dataset['generatedAt'],
+          url='https://example.invalid/pull/37')
+dataset['pullRequests'] = [pr]
+dataset['prBodyByNumber']['37'] = '## Summary\nKeep the issue detail open when a new snapshot arrives.\n\n## Verification\nSelect an issue, refresh the panel, and confirm the selection is preserved.'
+dataset['jobsByRunId']['80'] = [
+    dict(name='Windows · launcher tests', conclusion='failure', steps=[
+        dict(number=1, name='Check out sources', conclusion='success'),
+        dict(number=2, name='Resolve the CLI path', conclusion='failure')],
+        annotations=[dict(level='failure', path='tests/launcher.test.ts', startLine=42,
+                          message='Expected the workspace path to retain its spaces.')]),
+    dict(name='Ubuntu · package checks', conclusion='success')]
+views = {
+    'actions': ('', "document.querySelectorAll('#panel-actions li').length === 6"),
+    'issue': ("setTab('issues');enterIssueDetail(bootstrap.issues[0]);",
+              "!document.getElementById('item-detail-copy').hidden && !document.getElementById('item-detail-work').hidden"),
+    'run-detail': ("enterRunDetail(bootstrap.workflowRuns[0]);requestAnimationFrame(() => document.querySelector('#run-detail-view .detail-scroll').scrollTop = 290);",
+                   "document.querySelector('.job-annotations').textContent.includes('launcher.test.ts:42')"),
+    'pr-detail': ("setTab('prs');enterPrDetail(bootstrap.pullRequests[0]);document.getElementById('item-detail-meta-wrap').open=true;",
+                  "document.getElementById('item-detail-meta').textContent.includes('fix/issue-selection')"),
+}
 # Use a fixed clock so the dated fixture never displays a stale-data warning.
 panel=panel.replace("<script>", "<script>Date.now = () => Date.parse('2026-11-28T10:16:00Z');</script><script>",1)
 encoded=base64.urlsafe_b64encode(json.dumps(dataset).encode()).decode().rstrip('=')
@@ -24,15 +47,18 @@ out.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     for slug,headline,body in [
         ('actions','See the run that failed.','The Actions tab follows your focused worktree. Scan recent runs across branches and open one for job details.'),
-        ('issue','Give your agent the issue context.','Read the issue, copy its context, or prepare a worktree command to review and run.')]:
+        ('issue','Give your agent the issue context.','Read the issue, copy its context, or prepare a worktree command to review and run.'),
+        ('run-detail','Find the failing step.','Open a workflow run to see the job, the step that failed, and the file and line reported by the check.'),
+        ('pr-detail','Review the change in context.','Open a pull request to see its branch, author, and description. Copy its GitHub link to continue the review.')]:
+        if sys.argv[1:] and slug not in sys.argv[1:]:
+            continue
         state=panel.replace('</body>',"""<script>
           window.addEventListener('load', () => setTimeout(() => {
             %s
             const ready = %s;
             parent.document.documentElement.dataset.preview = ready ? 'ready' : 'failed';
           }, 100))
-        </script></body>""" % ("setTab('issues');enterIssueDetail(bootstrap.issues[0]);" if slug=='issue' else '',
-           "!document.getElementById('item-detail-copy').hidden && !document.getElementById('item-detail-work').hidden" if slug=='issue' else "document.querySelectorAll('#panel-actions li').length === 6"))
+        </script></body>""" % views[slug])
         from html import escape
         page=f'''<!doctype html><meta charset="utf-8"><style>
         *{{box-sizing:border-box}}body{{margin:0;background:#122421;color:#f8f6eb;font-family:Arial,sans-serif;height:1000px;display:grid;grid-template-columns:610px 1fr;align-items:center;padding:54px;gap:50px}}
@@ -45,7 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
         </style><main><header>GitHub Explorer for Orca</header><h1>{headline}</h1><p>{body}</p><small>Panel preview · illustrative data</small></main><section><iframe srcdoc="{escape(state,quote=True)}"></iframe></section>'''
         path=Path(tmp)/f'{slug}.html'
         path.write_text(page)
-        chrome=['google-chrome','--headless','--no-sandbox','--disable-gpu','--hide-scrollbars','--virtual-time-budget=800','--window-size=1600,1000',f'--user-data-dir={tmp}/profile']
+        chrome=[os.environ.get('CHROME_BIN', 'google-chrome'),'--headless','--no-sandbox','--disable-gpu','--hide-scrollbars','--virtual-time-budget=800','--window-size=1600,1000',f'--user-data-dir={tmp}/profile']
         dom=subprocess.check_output([*chrome,'--dump-dom',path.as_uri()],text=True)
         assert '<html data-preview="ready">' in dom, 'Preview missing expected panel content'
         subprocess.run([*chrome,f'--screenshot={out / (slug+".png")}',path.as_uri()],check=True)
