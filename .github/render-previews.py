@@ -40,8 +40,8 @@ with tempfile.TemporaryDirectory() as tmp:
         h1{{font-family:Georgia,serif;font-weight:400;letter-spacing:-4px;font-size:89px;line-height:1.01;margin:43px 0 27px}}
         p{{font-size:28px;line-height:1.45;color:#d1dfd4;max-width:530px}}
         small{{display:block;margin-top:86px;color:#aac4b6;font-size:17px;letter-spacing:.07em}}
-        section{{background:#222728;border:1px solid #59736b;border-radius:13px;padding:13px;overflow:hidden}}
-        iframe{{width:100%;height:815px;border:0;display:block;background:#202426}}
+        section{{height:843px;background:#222728;border:1px solid #59736b;border-radius:13px;padding:13px;overflow:hidden}}
+        iframe{{transform-origin:top left;transform:scale(1.4);width:71.42857%;height:582px;border:0;display:block;background:#202426}}
         </style><main><header>GitHub Explorer for Orca</header><h1>{headline}</h1><p>{body}</p><small>Panel preview · illustrative data</small></main><section><iframe srcdoc="{escape(state,quote=True)}"></iframe></section>'''
         path=Path(tmp)/f'{slug}.html'
         path.write_text(page)
