@@ -1,6 +1,8 @@
 # GitHub Explorer for Orca
 
-Browse GitHub Actions, open pull requests, and issues for the repository behind your focused Orca worktree. The header shows the repository, branch, and last update. The lists cover the repository across branches.
+Switch worktrees and GitHub Explorer follows. Check recent CI runs, browse open PRs, and copy issue context for your coding agent from Orca’s sidebar.
+
+![Actions tab with illustrative workflow runs](media/actions.png)
 
 ## What you can do
 
@@ -12,7 +14,11 @@ Browse GitHub Actions, open pull requests, and issues for the repository behind 
 
 The worker requests up to 100 entries per list. Detailed job information and issue context are prefetched for a subset. The panel trims detail to fit Orca’s storage limit. Use the GitHub link for the full record.
 
+![Issue detail with copy context and worktree actions, using illustrative data](media/issue.png)
+
 ## Install and use
+
+Uses your existing GitHub CLI sign-in and caches repository details in Orca’s private plugin storage.
 
 1. Install Orca Desktop 1.4.246 or later, Git, and GitHub CLI on the computer that runs the worker. Register the Orca CLI under **Settings → General**.
 2. Run `gh auth status`. If needed, run `gh auth login` with an account that can read your repository.
