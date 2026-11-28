@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.7.11 · 2026-11-28
+
+- Added marketplace previews of the Actions and Issues views using illustrative data.
+- Clarified how GitHub sign-in and private plugin storage work before installation.
+
 ## 0.7.10 · 2026-11-28
 
 - Fixed the sidebar staying on “Loading…” after the worker had fetched GitHub data. The panel reads Orca’s private plugin storage and picks up new snapshots while it is open.
