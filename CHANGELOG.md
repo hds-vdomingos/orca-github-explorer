@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.7.13 · 2026-11-28
+
+- Opening the sidebar starts the sync worker, and visible panels keep it awake. Refresh context now requests fresh GitHub data.
+
 ## 0.7.12 · 2026-11-28
 
 - Added screenshots of a failed CI job with a check annotation and a pull request with its branch and description.

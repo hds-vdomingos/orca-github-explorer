@@ -29,6 +29,7 @@
       .list-head {
         flex-shrink: 0;
       }
+      #main-chrome[hidden] { display: none; }
       #main-chrome {
         display: flex;
         flex-direction: column;
@@ -689,7 +690,7 @@
       </div>
     </div>
     </div>
-    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjhUMTI6Mjg6NDMuMTcxWiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
+    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjhUMjA6MjI6MTEuNzE2WiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
     <script>
       'use strict'
       var bootstrap = null
@@ -2017,8 +2018,19 @@
         renderActiveList()
       })
 
+      async function requestWorker(name) {
+        try {
+          await window.orca.plugin.request(name, {}, { timeoutMs: 30000 })
+        } catch (error) {
+          if (!bootstrap || !bootstrap.repo) {
+            showStateBanner('Could not reach the GitHub Explorer worker', String(error.message || error), 'error')
+          }
+        }
+      }
+
       function refreshContextAction() {
         renderAfterWorkspace()
+        requestWorker('refresh')
       }
 
       document.getElementById('refresh-ctx').addEventListener('click', refreshContextAction)
@@ -2079,6 +2091,11 @@
       if (typeof uiState.filter === 'string') document.getElementById('filter').value = uiState.filter
       setTab(uiState.tab === 'prs' || uiState.tab === 'issues' ? uiState.tab : 'actions')
       renderAfterWorkspace()
+      requestWorker('wake')
+      setInterval(function () { if (!document.hidden) requestWorker('wake') }, 60000)
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) requestWorker('wake')
+      })
       var polling = false
       setInterval(async function () {
         if (polling || document.hidden) return

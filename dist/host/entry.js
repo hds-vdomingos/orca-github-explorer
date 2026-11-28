@@ -103,57 +103,40 @@ export default async function activate(orca) {
     orca.commands.register('copy-context', async (args) => {
         return runtime.handleRpc('copyContext', (args ?? {}));
     });
-    // Orca reaps idle workers ~5 min after the last command/event; this wakes it on demand.
+    const requestRefresh = () => {
+        if (syncInFlight)
+            return;
+        syncInFlight = true;
+        void runtime.syncPanel()
+            .catch((error) => orca.log(String(error)))
+            .finally(() => { syncInFlight = false; });
+    };
+    orca.panels.handle('wake', () => ({ ok: true }));
+    orca.panels.handle('refresh', () => {
+        requestRefresh();
+        return { ok: true };
+    });
     orca.commands.register('refresh', async () => {
         await runtime.syncPanel();
         return { ok: true };
     });
-    if (orca.events) {
-        const bumpSync = () => {
-            if (syncInFlight)
-                return;
-            syncInFlight = true;
-            void runtime
-                .syncPanel()
-                .catch((e) => orca.log(e instanceof Error ? e.message : String(e)))
-                .finally(() => {
-                syncInFlight = false;
-            });
-        };
-        orca.events.on('workspace.created', bumpSync);
-        orca.events.on('workspace.removed', bumpSync);
-    }
+    orca.events?.on('workspace.created', requestRefresh);
+    orca.events?.on('workspace.removed', requestRefresh);
     await runtime.preparePanelBootstrap();
-    lastWorktreeScope = worktreeFocusScope(await readWorkspace());
-    syncInFlight = true;
-    try {
-        await runtime.syncPanel();
-    }
-    catch (e) {
-        orca.log(e instanceof Error ? e.message : String(e));
-    }
-    finally {
-        syncInFlight = false;
-    }
+    requestRefresh();
     scheduleAutoSync(runtime, storage, SYNC_IDLE_MS, orca.log.bind(orca));
     worktreePollTimer = setInterval(async () => {
         try {
             const scope = worktreeFocusScope(await readWorkspace());
             if (!scope || scope === lastWorktreeScope)
                 return;
-            lastWorktreeScope = scope;
-            if (syncInFlight) {
-                scheduleAutoSync(runtime, storage, SYNC_ACTIVE_MS, orca.log.bind(orca));
+            if (syncInFlight)
                 return;
-            }
-            syncInFlight = true;
-            await runtime.syncPanel();
+            lastWorktreeScope = scope;
+            requestRefresh();
         }
         catch (e) {
             orca.log(e instanceof Error ? e.message : String(e));
-        }
-        finally {
-            syncInFlight = false;
         }
     }, WORKTREE_POLL_MS);
 }
