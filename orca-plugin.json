@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "github-explorer",
   "name": "GitHub Explorer",
-  "version": "0.7.10",
-  "description": "Explore GitHub Actions, pull requests, and issues for the focused Orca worktree. Inspect runs, copy issue context, and prepare an issue worktree.",
+  "version": "0.7.11",
+  "description": "Switch worktrees and GitHub Explorer follows. Check recent CI runs, browse open PRs, and copy issue context for your coding agent from Orca’s sidebar.",
   "engines": {
     "orca": ">=1.4.246"
   },
@@ -74,5 +74,21 @@
   "author": {
     "name": "Vitor Domingos"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "cover": {
+    "path": "media/actions.png",
+    "alt": "GitHub Explorer Actions tab with a failed run and its branch visible."
+  },
+  "screenshots": [
+    {
+      "path": "media/actions.png",
+      "alt": "Actions tab with example workflow runs, branches and CI results.",
+      "caption": "See recent CI runs for the focused repository."
+    },
+    {
+      "path": "media/issue.png",
+      "alt": "Issue detail with its description and the Copy context and Work on issue buttons.",
+      "caption": "Read an issue and take its context into your next task."
+    }
+  ]
 }
