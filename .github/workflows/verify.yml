@@ -52,18 +52,18 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Publish the 0.7.13 marketplace assets
+      - name: Publish the 0.7.14 marketplace assets
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          tag=v0.7.13
-          [[ "$(jq -r .version orca-plugin.json)" == 0.7.13 ]] || exit 0
+          tag=v0.7.14
+          [[ "$(jq -r .version orca-plugin.json)" == 0.7.14 ]] || exit 0
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           dir="$RUNNER_TEMP/orca-github-explorer"
           mkdir -p "$dir"
           cp -R dist media CHANGELOG.md INSTALL.txt LICENSE README.md orca-plugin.json package.json panel.html "$dir/"
-          zipname=orca-github-explorer-0.7.13.zip
+          zipname=orca-github-explorer-0.7.14.zip
           (cd "$RUNNER_TEMP" && python3 -m zipfile -c "$zipname" orca-github-explorer)
-          gh release create "$tag" "$RUNNER_TEMP/$zipname" --target "$GITHUB_SHA" --title 'GitHub Explorer 0.7.13' --notes 'Wakes the sync worker when the panel opens and requests fresh data on manual refresh.'
+          gh release create "$tag" "$RUNNER_TEMP/$zipname" --target "$GITHUB_SHA" --title 'GitHub Explorer 0.7.14' --notes 'Scopes the sidebar to the focused workspace and supports folder projects with one registered child checkout.'

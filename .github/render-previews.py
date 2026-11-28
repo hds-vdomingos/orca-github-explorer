@@ -39,7 +39,7 @@ views = {
                   "document.getElementById('item-detail-meta').textContent.includes('fix/issue-selection')"),
 }
 # Use a fixed clock so the dated fixture never displays a stale-data warning.
-panel=panel.replace("<script>", "<script>Date.now = () => Date.parse('2026-11-28T10:16:00Z');</script><script>",1)
+panel=panel.replace("<script>", "<script>window.orca = {host:{call: async name => name === 'workspace.readContext' ? {displayName:'github-explorer',branch:'main'} : {}},plugin:{request:async()=>({})}};Date.now = () => Date.parse('2026-11-28T10:16:00Z');</script><script>",1)
 encoded=base64.urlsafe_b64encode(json.dumps(dataset).encode()).decode().rstrip('=')
 panel=re.sub(r'data-orca-gh-bootstrap="[^"]+"',f'data-orca-gh-bootstrap="{encoded}"',panel)
 out=repo/'media'

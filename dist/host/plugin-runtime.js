@@ -229,12 +229,8 @@ export class PluginRuntime {
                 ? await resolveActiveRepo(workspace, repos, readGitOriginRemote)
                 : null;
             if (!active) {
-                if (!workspace)
-                    return;
-                // Keep the last GitHub repo on screen; rewriting would remount the panel and reset its tab.
-                if ((await this.readCachedBootstrap())?.repo)
-                    return;
-                const message = await unmappedSyncMessage(workspace, repos, readGitOriginRemote);
+                const message = workspace ? await unmappedSyncMessage(workspace, repos, readGitOriginRemote)
+                    : 'Focus an Orca workspace to load GitHub data.';
                 await this.deliverBootstrap({
                     ...emptyBootstrap(message),
                     focusScope: worktreeFocusScope(workspace)
@@ -246,39 +242,22 @@ export class PluginRuntime {
             // Prefer the panel embed: storage holds truncated bodies, so merging from it would flip-flop
             // panel.html against the full sync and remount the panel.
             const existing = this.readPanelEmbed() ?? (await this.readCachedBootstrap());
+            if (existing?.focusScope !== scope || existing?.repo?.fullName !== fullName)
+                return this.syncPanel(worktreeSelector);
             const { token, source } = await resolveGitHubToken(this.secrets);
             const gh = new GitHubService({ token });
             const [workflows, workflowRuns] = await Promise.all([
                 gh.listRepoWorkflows(active.ref).catch(() => existing?.workflows ?? []),
                 gh.listWorkflowRunsUpTo(active.ref, SYNC_RUNS_MAX)
             ]);
-            const merged = existing?.repo?.fullName === fullName
-                ? {
-                    ...existing,
-                    generatedAt: new Date().toISOString(),
-                    authSource: source,
-                    repo: {
-                        fullName,
-                        ref: active.ref,
-                        orcaRepoId: active.orcaRepo.id,
-                        displayName: active.orcaRepo.displayName,
-                        branch: active.branch,
-                        worktreePath: active.orcaRepo.path
-                    },
-                    workflows,
-                    workflowRuns,
-                    focusScope: scope
-                }
-                : buildPanelBootstrap(source, { ...active, focusScope: scope }, {
-                    issues: [],
-                    pullRequests: [],
-                    workflows,
-                    workflowRuns,
-                    contextByNumber: {},
-                    issueBodyByNumber: {},
-                    prBodyByNumber: {},
-                    jobsByRunId: {}
-                });
+            const merged = {
+                ...existing,
+                generatedAt: new Date().toISOString(),
+                authSource: source,
+                repo: { ...existing.repo, branch: active.branch },
+                workflows,
+                workflowRuns
+            };
             await this.deliverBootstrap(merged);
         }
         catch (e) {
@@ -286,31 +265,26 @@ export class PluginRuntime {
         }
     }
     async syncPanel(worktreeSelector) {
+        let scope = '';
         try {
             const hostWorkspace = await this.readWorkspace();
             const workspace = worktreeSelector
                 ? await readWorktreeFromOrca(worktreeSelector)
                 : hostWorkspace;
+            scope = worktreeFocusScope(workspace);
             const repos = await this.orca.listRepos();
             const active = workspace
                 ? await resolveActiveRepo(workspace, repos, readGitOriginRemote)
                 : null;
             if (!active) {
-                if (!workspace) {
-                    // Host not ready or no focused worktree yet — keep last panel bootstrap.
-                    return;
-                }
-                // Keep the last GitHub repo on screen; rewriting would remount the panel and reset its tab.
-                if ((await this.readCachedBootstrap())?.repo)
-                    return;
-                const message = await unmappedSyncMessage(workspace, repos, readGitOriginRemote);
+                const message = workspace ? await unmappedSyncMessage(workspace, repos, readGitOriginRemote)
+                    : 'Focus an Orca workspace to load GitHub data.';
                 await this.deliverBootstrap({
                     ...emptyBootstrap(message),
                     focusScope: worktreeFocusScope(workspace)
                 });
                 return;
             }
-            const scope = worktreeFocusScope(workspace ?? hostWorkspace);
             const { token, source } = await resolveGitHubToken(this.secrets);
             const gh = new GitHubService({ token });
             const [issues, pullRequests, workflows, workflowRuns] = await Promise.all([
@@ -374,8 +348,8 @@ export class PluginRuntime {
         catch (e) {
             const message = e instanceof Error ? e.message : String(e);
             const cached = await this.readCachedBootstrap();
-            if (!cached?.repo)
-                await this.deliverBootstrap(emptyBootstrap(message));
+            if (!cached?.repo || cached.focusScope !== scope)
+                await this.deliverBootstrap({ ...emptyBootstrap(message), focusScope: scope });
         }
     }
     async handleRpc(method, params) {
@@ -512,6 +486,9 @@ async function unmappedSyncMessage(workspace, repos, readOrigin) {
         match = repos.filter((r) => r.displayName === workspace.displayName);
     }
     const repo = match.length === 1 ? match[0] : undefined;
+    if (repo?.kind === 'folder') {
+        return 'This folder needs one registered Git checkout inside it. For folders with multiple repositories, focus the checkout you want.';
+    }
     if (repo) {
         const remote = await readOrigin(repo.path);
         if (!remote) {

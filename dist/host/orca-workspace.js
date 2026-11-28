@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { sameRepoPath } from './active-repo.js';
 import { defaultOrcaCommand, spawnWithTimeout } from './spawn-with-timeout.js';
 /** Worker `host.call('workspace.readContext')` may return `{ value }` or the payload directly. */
@@ -32,6 +33,12 @@ export function parseWorkspaceHostResult(res) {
     };
 }
 function pickRepoPath(record) {
+    const id = record.workspaceId;
+    if (typeof id === 'string' && id.includes('::')) {
+        const path = id.slice(id.indexOf('::') + 2);
+        if (isAbsolute(path))
+            return path;
+    }
     const direct = record.path;
     if (typeof direct === 'string' && direct.trim())
         return direct.trim();

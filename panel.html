@@ -690,7 +690,7 @@
       </div>
     </div>
     </div>
-    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjhUMjA6MjI6MTEuNzE2WiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
+    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjhUMjA6Mjg6MDEuMjc4WiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
     <script>
       'use strict'
       var bootstrap = null
@@ -804,13 +804,17 @@
 
       function workspacePathFromHost(v) {
         if (!v || typeof v !== 'object') return undefined
+        if (typeof v.workspaceId === 'string' && v.workspaceId.indexOf('::') >= 0) {
+          var path = v.workspaceId.slice(v.workspaceId.indexOf('::') + 2)
+          if (/^(?:\/|[a-z]:[\\/]|\\\\)/i.test(path)) return path
+        }
         if (typeof v.path === 'string' && v.path.trim()) return v.path.trim()
         if (v.git && typeof v.git.path === 'string' && v.git.path.trim()) return v.git.path.trim()
         return undefined
       }
 
       function focusScopeMatches(ctx, b) {
-        if (!b || !ctx) return true
+        if (!b || !ctx) return false
         var ctxBranch = normalizePanelBranch(ctx.branch)
         if (b.focusScope) {
           var parts = b.focusScope.split('\0')
@@ -831,7 +835,7 @@
             ctxBranch === normalizePanelBranch(b.repo.branch)
           )
         }
-        return true
+        return b.repo && ctx.displayName === b.repo.displayName && ctxBranch === normalizePanelBranch(b.repo.branch)
       }
 
       function isLoadingPlaceholder(b) {
@@ -979,15 +983,15 @@
               repoPath: repoPath
             }
             focusedBranch = workspaceCtx.branch !== 'unknown' ? workspaceCtx.branch : null
-            updateRepoLineFromOrca()
+          } else {
+            workspaceCtx = null
+            focusedBranch = null
           }
           return workspaceCtx
         })
       }
 
       function renderAfterWorkspace() {
-        bootstrap = decodeBootstrap()
-        if (bootstrap && bootstrap.repo) render(false)
         Promise.all([loadWorkspaceCtx(), refreshBootstrap()]).then(function () {
           render(false)
         })
@@ -997,7 +1001,7 @@
         if (!bootstrap || !bootstrap.repo) return
         var el = document.getElementById('repo-line')
         var wt = workspaceCtx
-          ? workspaceCtx.displayName + ' · branch ' + workspaceCtx.branch
+          ? workspaceCtx.displayName + ' · branch ' + bootstrap.repo.branch
           : bootstrap.repo.displayName + ' · branch ' + bootstrap.repo.branch
         el.textContent = bootstrap.repo.fullName + ' · ' + wt
       }
@@ -1369,6 +1373,12 @@
           return
         }
         var repoLine = document.getElementById('repo-line')
+        if (!workspaceCtx || (bootstrap && (bootstrap.focusScope || bootstrap.repo) && !focusScopeMatches(workspaceCtx, bootstrap))) {
+          repoLine.textContent = workspaceCtx ? workspaceCtx.displayName : 'No focused worktree'
+          showStateBanner(workspaceCtx ? 'Loading this worktree' : 'Select a worktree',
+            workspaceCtx ? 'Waiting for GitHub data for the focused folder.' : 'Focus an Orca worktree to see its GitHub activity.', 'muted')
+          return
+        }
         if (!bootstrap) {
           repoLine.textContent = 'No worktree data yet'
           showStateBanner(
@@ -1409,9 +1419,6 @@
           )
           return
         }
-        // Keep showing the last repo when focus moves elsewhere: the worker rewrites panel.html (Orca remounts)
-        // only if the new worktree has GitHub data, and reloading here would only reset the user's tab.
-        var scopeStale = bootstrap.repo && workspaceCtx && !focusScopeMatches(workspaceCtx, bootstrap)
         showMainChrome()
         bootstrap.workflowRuns = bootstrap.workflowRuns || []
         bootstrap.workflows = bootstrap.workflows || []
@@ -1434,9 +1441,6 @@
         var refreshHint = hasActiveWorkflowRuns(bootstrap) ? ' · auto ~8s' : ' · auto ~30s'
         var statusLine =
           counts + ' · updated ' + bootstrap.generatedAt.replace('T', ' ').slice(0, 19) + refreshHint
-        if (scopeStale) {
-          statusLine = 'Showing ' + bootstrap.repo.fullName + ' (focused «' + workspaceCtx.displayName + '») · ' + statusLine
-        }
         var dataStale = bootstrapAgeMs(bootstrap) > DATA_STALE_WARN_MS
         if (dataStale) {
           statusLine =
@@ -2101,10 +2105,18 @@
         if (polling || document.hidden) return
         polling = true
         try {
+          var previous = JSON.stringify(workspaceCtx)
+          await loadWorkspaceCtx()
+          var changed = previous !== JSON.stringify(workspaceCtx)
+          if (changed) {
+            selectedIssue = selectedPr = selectedRun = null
+            hideCopyBox()
+            render(false)
+            requestWorker('refresh')
+          }
           var stored = await loadBootstrapFromStorage()
           if (stored && (!bootstrap || stored.generatedAt !== bootstrap.generatedAt)) {
             bootstrap = stored
-            await loadWorkspaceCtx()
             render(false)
           }
         } finally {

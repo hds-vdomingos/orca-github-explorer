@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.7.14 · 2026-11-28
+
+- Scope sidebar data to the focused worktree and hide cached data from the previous repository on a switch.
+- Resolve a folder workspace to its single registered child Git checkout.
+
 ## 0.7.13 · 2026-11-28
 
 - Opening the sidebar starts the sync worker, and visible panels keep it awake. Refresh context now requests fresh GitHub data.

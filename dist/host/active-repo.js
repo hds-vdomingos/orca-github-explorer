@@ -1,32 +1,42 @@
+import { relative, isAbsolute, sep } from 'node:path';
+import { spawnWithTimeout } from './spawn-with-timeout.js';
 import { parseGitHubSlugFromRemote } from '../github/remote-slug.js';
 export async function resolveActiveRepo(workspace, repos, readOriginRemote) {
     if (!workspace || repos.length === 0)
         return null;
-    const byName = repos.filter((r) => r.displayName === workspace.displayName);
-    if (byName.length === 1) {
-        return activeFromOrcaRepo(byName[0], workspace.branch, readOriginRemote);
+    const path = workspace.repoPath;
+    if (!path) {
+        const matches = repos.filter(r => r.displayName === workspace.displayName);
+        return matches.length === 1 ? activeFromOrcaRepo(matches[0], workspace.branch, readOriginRemote) : null;
     }
-    const pathNeedle = workspace.repoPath?.trim();
-    if (pathNeedle) {
-        const byPath = repos.filter((r) => sameRepoPath(r.path, pathNeedle));
-        if (byPath.length === 1) {
-            return activeFromOrcaRepo(byPath[0], workspace.branch, readOriginRemote);
-        }
+    const exact = repos.find(r => sameRepoPath(r.path, path));
+    if (exact?.kind === 'folder') {
+        const children = repos.filter(r => {
+            const child = relative(path, r.path);
+            return r.kind !== 'folder' && child && child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child);
+        });
+        if (children.length !== 1)
+            return null;
+        const child = children[0];
+        const branch = await spawnWithTimeout('git', ['-C', child.path, 'branch', '--show-current'], 5000);
+        return activeFromOrcaRepo(child, branch.stdout.trim() || 'unknown', readOriginRemote);
     }
-    const withSlug = [];
+    if (exact)
+        return activeFromOrcaRepo(exact, workspace.branch, readOriginRemote);
+    // Linked worktrees can be outside the clone. Match their own origin to a registered repo.
+    const remote = await readOriginRemote(path);
+    const ref = remote && parseGitHubSlugFromRemote(remote);
+    if (!ref)
+        return null;
+    const matches = [];
     for (const repo of repos) {
-        const slug = await slugForRepo(repo, readOriginRemote);
-        if (slug)
-            withSlug.push({ repo, slug });
+        const candidate = await slugForRepo(repo, readOriginRemote);
+        if (candidate && candidate.host === ref.host && candidate.owner.toLowerCase() === ref.owner.toLowerCase()
+            && candidate.repo.toLowerCase() === ref.repo.toLowerCase())
+            matches.push(repo);
     }
-    if (withSlug.length === 1) {
-        const { repo, slug } = withSlug[0];
-        return {
-            orcaRepo: repo,
-            ref: { owner: slug.owner, repo: slug.repo, host: slug.host },
-            branch: workspace.branch
-        };
-    }
+    if (matches.length === 1)
+        return { orcaRepo: matches[0], ref, branch: workspace.branch };
     return null;
 }
 export function sameRepoPath(a, b) {
