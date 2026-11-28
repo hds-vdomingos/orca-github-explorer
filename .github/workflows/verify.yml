@@ -44,3 +44,26 @@ jobs:
             rmSync(folder, { recursive: true, force: true })
           }
           JS
+  publish-marketplace-previews:
+    needs: smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the 0.7.11 marketplace assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v0.7.11
+          [[ "$(jq -r .version orca-plugin.json)" == 0.7.11 ]] || exit 0
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          dir="$RUNNER_TEMP/orca-github-explorer"
+          mkdir -p "$dir"
+          cp -R dist media CHANGELOG.md INSTALL.txt LICENSE README.md orca-plugin.json package.json panel.html "$dir/"
+          zipname=orca-github-explorer-0.7.11.zip
+          (cd "$RUNNER_TEMP" && python3 -m zipfile -c "$zipname" orca-github-explorer)
+          gh release create "$tag" "$RUNNER_TEMP/$zipname" --target "$GITHUB_SHA" --title 'GitHub Explorer 0.7.11' --notes 'Adds two marketplace previews rendered from the actual sidebar with illustrative data, and explains GitHub sign-in and local caching before installation.'
