@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.7.16 · 2026-11-28
+
+- On workspace switches, the visible sidebar checks focus every 400 ms and reads the matching local snapshot while the worker refreshes. Switching also closes the previous repository’s detail view.
+
 ## 0.7.15 · 2026-11-28
 
 - Restore local snapshots for the three most recently refreshed repositories, scoped to the GitHub credential.

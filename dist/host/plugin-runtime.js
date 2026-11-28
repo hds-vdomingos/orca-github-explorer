@@ -46,6 +46,9 @@ function panelEmbedUnchanged(panelHtmlPath, payload) {
         return false;
     }
 }
+function repositoryCacheKey(token, ref) {
+    return 'repo_cache_v1_' + createHash('sha256').update(JSON.stringify([token, ref])).digest('hex');
+}
 export class PluginRuntime {
     listClient;
     syncClient(token) {
@@ -283,6 +286,23 @@ export class PluginRuntime {
             console.error('[github-explorer] syncPanelRunsOnly', e);
         }
     }
+    // The panel can locate its snapshot while the previous workspace is still syncing.
+    async focusedCache() {
+        const [workspace, repos, auth] = await Promise.all([
+            this.readWorkspace(), this.orca.listRepos(), resolveGitHubToken(this.secrets)
+        ]);
+        if (!workspace)
+            return null;
+        const active = await resolveActiveRepo(workspace, repos, readGitOriginRemote);
+        if (!active)
+            return null;
+        return {
+            key: repositoryCacheKey(auth.token, active.ref),
+            focusScope: worktreeFocusScope(workspace),
+            repo: { orcaRepoId: active.orcaRepo.id, displayName: active.orcaRepo.displayName,
+                worktreePath: active.orcaRepo.path, branch: active.branch }
+        };
+    }
     async syncPanel(worktreeSelector) {
         let scope = '';
         let cacheKey;
@@ -307,8 +327,7 @@ export class PluginRuntime {
             }
             const { token, source } = await resolveGitHubToken(this.secrets);
             const gh = this.syncClient(token);
-            const digest = createHash('sha256').update(JSON.stringify([token, active.ref])).digest('hex');
-            cacheKey = 'repo_cache_v1_' + digest;
+            cacheKey = repositoryCacheKey(token, active.ref);
             const saved = await this.storage.get(cacheKey);
             const previous = isStoredPanelBootstrap(saved) && saved.repo ? saved : undefined;
             if (previous?.repo && (await this.readCachedBootstrap())?.focusScope !== scope) {

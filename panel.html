@@ -690,7 +690,7 @@
       </div>
     </div>
     </div>
-    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjhUMjA6Mjg6MDEuMjc4WiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
+    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjhUMjA6MzU6MTcuNzI3WiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
     <script>
       'use strict'
       var bootstrap = null
@@ -875,11 +875,18 @@
         })
       }
 
-      function refreshBootstrap() {
-        var embed = decodeBootstrap()
-        return loadBootstrapFromStorage().then(function (stored) {
-          bootstrap = bootstrapIsNewer(stored, embed) ? stored : embed
-        })
+      async function restoreFocusedCache() {
+        try {
+          var match = await window.orca.plugin.request('focused-cache', {}, { timeoutMs: 5000 })
+          if (!match || !focusScopeMatches(workspaceCtx, match)) return
+          var result = await call('storage.get', { key: match.key })
+          var saved = result && result.value
+          if (!isStoredPanelBootstrap(saved) || !saved.repo || !focusScopeMatches(workspaceCtx, match)) return
+          if (bootstrap && focusScopeMatches(workspaceCtx, bootstrap) &&
+              Date.parse(saved.generatedAt) <= Date.parse(bootstrap.generatedAt)) return
+          bootstrap = Object.assign({}, saved, { focusScope: match.focusScope, repo: Object.assign({}, saved.repo, match.repo) })
+          render(false)
+        } catch (_) { /* A first visit uses the normal worker refresh. */ }
       }
 
       async function call(action, params) {
@@ -992,9 +999,7 @@
       }
 
       function renderAfterWorkspace() {
-        Promise.all([loadWorkspaceCtx(), refreshBootstrap()]).then(function () {
-          render(false)
-        })
+        pollPanel(true)
       }
 
       function updateRepoLineFromOrca() {
@@ -2100,29 +2105,42 @@
       document.addEventListener('visibilitychange', function () {
         if (!document.hidden) requestWorker('wake')
       })
-      var polling = false
-      setInterval(async function () {
+      var polling
+      var lastStoragePoll
+      async function pollPanel(force) {
         if (polling || document.hidden) return
         polling = true
         try {
-          var previous = JSON.stringify(workspaceCtx)
+          var previous = workspaceCtx
           await loadWorkspaceCtx()
-          var changed = previous !== JSON.stringify(workspaceCtx)
+          var changed = (!previous !== !workspaceCtx) || (previous && workspaceCtx &&
+            (previous.repoPath !== workspaceCtx.repoPath || previous.branch !== workspaceCtx.branch ||
+             previous.displayName !== workspaceCtx.displayName))
           if (changed) {
-            selectedIssue = selectedPr = selectedRun = null
+            exitFullDetail(true)
             hideCopyBox()
+            bootstrap = null
             render(false)
-            requestWorker('refresh')
+            if (workspaceCtx) {
+              restoreFocusedCache()
+              requestWorker('refresh')
+            }
           }
+          if (!changed && !force && Date.now() - lastStoragePoll < 3000) return
+          lastStoragePoll = Date.now()
           var stored = await loadBootstrapFromStorage()
-          if (stored && (!bootstrap || stored.generatedAt !== bootstrap.generatedAt)) {
+          if (!stored && force) stored = decodeBootstrap()
+          if (stored && focusScopeMatches(workspaceCtx, stored) &&
+              (!bootstrap || Date.parse(stored.generatedAt) > Date.parse(bootstrap.generatedAt))) {
             bootstrap = stored
             render(false)
           }
         } finally {
           polling = false
         }
-      }, 3000)
+      }
+      setInterval(function () { pollPanel(false) }, 400)
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) pollPanel(true) })
     </script>
   </body>
 </html>

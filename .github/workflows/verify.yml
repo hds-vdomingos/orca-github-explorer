@@ -52,18 +52,18 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Publish the 0.7.15 marketplace assets
+      - name: Publish the 0.7.16 marketplace assets
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          tag=v0.7.15
-          [[ "$(jq -r .version orca-plugin.json)" == 0.7.15 ]] || exit 0
+          tag=v0.7.16
+          [[ "$(jq -r .version orca-plugin.json)" == 0.7.16 ]] || exit 0
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           dir="$RUNNER_TEMP/orca-github-explorer"
           mkdir -p "$dir"
           cp -R dist media CHANGELOG.md INSTALL.txt LICENSE README.md orca-plugin.json package.json panel.html "$dir/"
-          zipname=orca-github-explorer-0.7.15.zip
+          zipname=orca-github-explorer-0.7.16.zip
           (cd "$RUNNER_TEMP" && python3 -m zipfile -c "$zipname" orca-github-explorer)
-          gh release create "$tag" "$RUNNER_TEMP/$zipname" --target "$GITHUB_SHA" --title 'GitHub Explorer 0.7.15' --notes 'Reopens recently viewed repositories from a local snapshot and refreshes changed GitHub data in the background.'
+          gh release create "$tag" "$RUNNER_TEMP/$zipname" --target "$GITHUB_SHA" --title 'GitHub Explorer 0.7.16' --notes 'Opens the matching local snapshot on workspace switches while the worker updates GitHub activity in the background.'

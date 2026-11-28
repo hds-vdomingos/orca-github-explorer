@@ -111,6 +111,7 @@ export default async function activate(orca) {
             .catch((error) => orca.log(String(error)))
             .finally(() => { syncInFlight = false; });
     };
+    orca.panels.handle('focused-cache', () => runtime.focusedCache());
     orca.panels.handle('wake', () => ({ ok: true }));
     orca.panels.handle('refresh', () => {
         requestRefresh();
