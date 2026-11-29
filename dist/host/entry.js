@@ -1,34 +1,33 @@
 import { PluginRuntime } from './plugin-runtime.js';
 import { bootstrapHasActiveWorkflowRuns, isStoredPanelBootstrap, PANEL_BOOTSTRAP_STORAGE_KEY } from './panel-bootstrap.js';
 import { parseWorkspaceHostResult, readWorktreeFromOrca, resolveFocusedWorkspace, worktreeFocusScope } from './orca-workspace.js';
+import { createSyncCoordinator } from './sync-coordinator.js';
 const SYNC_ACTIVE_MS = 8_000;
 const SYNC_IDLE_MS = 30_000;
 const WORKTREE_POLL_MS = 3_000;
 let syncLoopTimer = null;
 let worktreePollTimer = null;
-let syncInFlight = false;
 let lastWorktreeScope = '';
 let autoSyncTicks = 0;
-function scheduleAutoSync(runtime, storage, delayMs, log) {
+function scheduleAutoSync(runtime, storage, delayMs, log, sync) {
     if (syncLoopTimer)
         clearTimeout(syncLoopTimer);
     syncLoopTimer = setTimeout(() => {
-        void runAutoSync(runtime, storage, log);
+        void runAutoSync(runtime, storage, log, sync);
     }, delayMs);
 }
-async function runAutoSync(runtime, storage, log) {
-    if (syncInFlight) {
-        scheduleAutoSync(runtime, storage, SYNC_ACTIVE_MS, log);
+async function runAutoSync(runtime, storage, log, sync) {
+    if (sync.isRunning()) {
+        scheduleAutoSync(runtime, storage, SYNC_ACTIVE_MS, log, sync);
         return;
     }
-    syncInFlight = true;
     let nextMs = SYNC_IDLE_MS;
     try {
         autoSyncTicks += 1;
         if (autoSyncTicks % 5 === 0)
-            await runtime.syncPanel();
+            await sync.request('full');
         else
-            await runtime.syncPanelRunsOnly();
+            await sync.request('runs');
         const stored = await storage.get(PANEL_BOOTSTRAP_STORAGE_KEY);
         if (isStoredPanelBootstrap(stored) && bootstrapHasActiveWorkflowRuns(stored))
             nextMs = SYNC_ACTIVE_MS;
@@ -37,8 +36,7 @@ async function runAutoSync(runtime, storage, log) {
         log(e instanceof Error ? e.message : String(e));
     }
     finally {
-        syncInFlight = false;
-        scheduleAutoSync(runtime, storage, nextMs, log);
+        scheduleAutoSync(runtime, storage, nextMs, log, sync);
     }
 }
 const HOST_CALL_TIMEOUT_MS = 15_000;
@@ -86,6 +84,7 @@ export default async function activate(orca) {
             await callHost(orca, 'notifications.show', { title, body });
         }
     });
+    const sync = createSyncCoordinator(kind => kind === 'full' ? runtime.syncPanel() : runtime.syncPanelRunsOnly(), (message) => orca.log(message));
     orca.commands.register('set-token', async (args) => {
         const token = typeof args === 'object' && args && 'token' in args ? String(args.token) : '';
         if (!token)
@@ -104,34 +103,47 @@ export default async function activate(orca) {
         return runtime.handleRpc('copyContext', (args ?? {}));
     });
     const requestRefresh = () => {
-        if (syncInFlight)
-            return;
-        syncInFlight = true;
-        void runtime.syncPanel()
-            .catch((error) => orca.log(String(error)))
-            .finally(() => { syncInFlight = false; });
+        void sync.request('full');
     };
     orca.panels.handle('focused-cache', () => runtime.focusedCache());
+    // Panel mutations and on-demand reads always resolve the currently focused repo in the worker.
+    // The sandboxed panel never receives a GitHub token or a network-capable transport.
+    orca.panels.handle('actions-operation', async (payload, context) => {
+        const result = await runtime.handlePanelOperation('actions', payload, context?.signal);
+        const operation = payload && typeof payload === 'object' ? payload.operation : null;
+        if (!isConfirmationChallenge(result) && (operation === 'dispatch' || operation === 'rerun' || operation === 'cancel')) {
+            void sync.request('runs');
+        }
+        return result;
+    });
+    orca.panels.handle('collaboration-operation', async (payload, context) => {
+        const result = await runtime.handlePanelOperation('collaboration', payload, context?.signal);
+        const operation = payload && typeof payload === 'object' ? payload.operation : null;
+        if (!isConfirmationChallenge(result) && (operation === 'createIssue' || operation === 'commentOnIssue' || operation === 'assignIssue' || operation === 'setIssueLabels' || operation === 'closeIssue' || operation === 'mergePullRequest' || operation === 'submitPullRequestReview' || operation === 'createPullRequestReviewComment')) {
+            void sync.request('full');
+        }
+        return result;
+    });
     orca.panels.handle('wake', () => ({ ok: true }));
     orca.panels.handle('refresh', () => {
         requestRefresh();
         return { ok: true };
     });
     orca.commands.register('refresh', async () => {
-        await runtime.syncPanel();
+        await sync.request('full');
         return { ok: true };
     });
     orca.events?.on('workspace.created', requestRefresh);
     orca.events?.on('workspace.removed', requestRefresh);
     await runtime.preparePanelBootstrap();
     requestRefresh();
-    scheduleAutoSync(runtime, storage, SYNC_IDLE_MS, orca.log.bind(orca));
+    scheduleAutoSync(runtime, storage, SYNC_IDLE_MS, orca.log.bind(orca), sync);
     worktreePollTimer = setInterval(async () => {
         try {
             const scope = worktreeFocusScope(await readWorkspace());
             if (!scope || scope === lastWorktreeScope)
                 return;
-            if (syncInFlight)
+            if (sync.isRunning())
                 return;
             lastWorktreeScope = scope;
             requestRefresh();
@@ -140,6 +152,9 @@ export default async function activate(orca) {
             orca.log(e instanceof Error ? e.message : String(e));
         }
     }, WORKTREE_POLL_MS);
+}
+function isConfirmationChallenge(value) {
+    return Boolean(value && typeof value === 'object' && value.confirmationRequired === true);
 }
 export async function deactivate() {
     if (syncLoopTimer) {

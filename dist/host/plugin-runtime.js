@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { buildIssueContextMarkdown } from '../domain/context-builder.js';
 import { parseIssueRefParams } from '../domain/issue-ref.js';
@@ -16,6 +16,7 @@ import { isStoredTaskPreview } from './preview-validation.js';
 import { createStorageLock } from './storage-lock.js';
 import { readWorktreeFromOrca, worktreeFocusScope } from './orca-workspace.js';
 import { spawnWithTimeout } from './spawn-with-timeout.js';
+import { handlePanelOperation } from './panel-operations.js';
 const PREVIEW_KEY = 'work_on_issue_preview';
 const SLUG_CACHE_KEY = 'repo_slug_cache';
 const COMMENTS_CAP = 500;
@@ -26,25 +27,25 @@ const SYNC_RUNS_MAX = 100;
 const SYNC_ISSUES_MAX = 100;
 const SYNC_PRS_MAX = 100;
 const RUNS_WITH_JOBS = 8;
-/** Rewrite unchanged panel.html at most this often (each write makes Orca remount the panel). */
-const PANEL_HEARTBEAT_MS = 10 * 60_000;
 /**
  * Orca remounts the panel iframe on every panel.html change (resetting the user's tab), and workers
  * restart often, so compare against the file on disk rather than in-memory state.
  */
 function panelEmbedUnchanged(panelHtmlPath, payload) {
     try {
-        if (Date.now() - statSync(panelHtmlPath).mtimeMs >= PANEL_HEARTBEAT_MS)
-            return false;
         const current = readPanelBootstrapFromHtml(readFileSync(panelHtmlPath, 'utf8'));
         if (!current)
             return false;
-        const next = trimBootstrapForPanel(payload);
-        return JSON.stringify({ ...current, generatedAt: '' }) === JSON.stringify({ ...next, generatedAt: '' });
+        return samePanelBootstrapData(current, payload);
     }
     catch {
         return false;
     }
+}
+function samePanelBootstrapData(a, b) {
+    const left = { ...trimBootstrapForPanel(a), generatedAt: '', delivery: undefined };
+    const right = { ...trimBootstrapForPanel(b), generatedAt: '', delivery: undefined };
+    return JSON.stringify(left) === JSON.stringify(right);
 }
 function repositoryCacheKey(token, ref) {
     return 'repo_cache_v1_' + createHash('sha256').update(JSON.stringify([token, ref])).digest('hex');
@@ -124,6 +125,9 @@ export class PluginRuntime {
         }
         return null;
     }
+    async focusScopeIsCurrent(scope) {
+        return worktreeFocusScope(await this.readWorkspace()) === scope;
+    }
     async readCachedBootstrap() {
         const stored = await this.storage.get(PANEL_BOOTSTRAP_STORAGE_KEY);
         if (isStoredPanelBootstrap(stored))
@@ -147,20 +151,33 @@ export class PluginRuntime {
             return null;
         }
     }
-    async deliverBootstrap(bootstrap) {
-        await this.persistPanelBootstrap(bootstrap);
+    async deliverBootstrap(bootstrap, expectedScope) {
+        const stored = await this.readCachedBootstrap();
+        const embedded = this.readPanelEmbed();
+        const storageUnchanged = stored ? samePanelBootstrapData(stored, bootstrap) : false;
+        const current = embedded ?? stored;
+        const panelUnchanged = current ? samePanelBootstrapData(current, bootstrap) : false;
+        const payload = panelUnchanged && current?.generatedAt
+            ? { ...bootstrap, generatedAt: current.generatedAt }
+            : bootstrap;
+        if (expectedScope !== undefined && !(await this.focusScopeIsCurrent(expectedScope)))
+            return;
+        if (!storageUnchanged)
+            await this.persistPanelBootstrap(payload);
+        if (expectedScope !== undefined && !(await this.focusScopeIsCurrent(expectedScope)))
+            return;
         if (!this.panelHtmlPath)
             return;
         let delivery = this.panelHtmlMutable ? 'mutable' : 'frozen';
         const mirrorRoot = await this.resolvePanelMirrorRoot();
         if (mirrorRoot)
             delivery = 'mirror';
-        const payload = { ...bootstrap, delivery };
-        if (this.panelHtmlPath && !panelEmbedUnchanged(this.panelHtmlPath, payload)) {
-            publishPanelBootstrap(this.panelHtmlPath, this.panelHtmlMutable, payload);
+        const delivered = { ...payload, delivery };
+        if (this.panelHtmlPath && !panelEmbedUnchanged(this.panelHtmlPath, delivered)) {
+            publishPanelBootstrap(this.panelHtmlPath, this.panelHtmlMutable, delivered);
         }
-        if (mirrorRoot && !panelEmbedUnchanged(panelMirrorHtmlPath(mirrorRoot), payload)) {
-            publishPanelBootstrap(panelMirrorHtmlPath(mirrorRoot), true, payload);
+        if (mirrorRoot && !panelEmbedUnchanged(panelMirrorHtmlPath(mirrorRoot), delivered)) {
+            publishPanelBootstrap(panelMirrorHtmlPath(mirrorRoot), true, delivered);
         }
         // Never write into a content-hashed install: Orca refuses to start the worker on hash mismatch.
     }
@@ -253,10 +270,12 @@ export class PluginRuntime {
             if (!active) {
                 const message = workspace ? await unmappedSyncMessage(workspace, repos, readGitOriginRemote)
                     : 'Focus an Orca workspace to load GitHub data.';
+                if (!(await this.focusScopeIsCurrent(worktreeFocusScope(workspace))))
+                    return;
                 await this.deliverBootstrap({
                     ...emptyBootstrap(message),
                     focusScope: worktreeFocusScope(workspace)
-                });
+                }, worktreeFocusScope(workspace));
                 return;
             }
             const scope = worktreeFocusScope(workspace);
@@ -280,7 +299,9 @@ export class PluginRuntime {
                 workflows,
                 workflowRuns
             };
-            await this.deliverBootstrap(merged);
+            if (!(await this.focusScopeIsCurrent(scope)))
+                return;
+            await this.deliverBootstrap(merged, scope);
         }
         catch (e) {
             console.error('[github-explorer] syncPanelRunsOnly', e);
@@ -319,10 +340,12 @@ export class PluginRuntime {
             if (!active) {
                 const message = workspace ? await unmappedSyncMessage(workspace, repos, readGitOriginRemote)
                     : 'Focus an Orca workspace to load GitHub data.';
+                if (!(await this.focusScopeIsCurrent(scope)))
+                    return;
                 await this.deliverBootstrap({
                     ...emptyBootstrap(message),
                     focusScope: worktreeFocusScope(workspace)
-                });
+                }, scope);
                 return;
             }
             const { token, source } = await resolveGitHubToken(this.secrets);
@@ -331,10 +354,12 @@ export class PluginRuntime {
             const saved = await this.storage.get(cacheKey);
             const previous = isStoredPanelBootstrap(saved) && saved.repo ? saved : undefined;
             if (previous?.repo && (await this.readCachedBootstrap())?.focusScope !== scope) {
+                if (!(await this.focusScopeIsCurrent(scope)))
+                    return;
                 await this.deliverBootstrap({ ...previous, focusScope: scope, repo: {
                         ...previous.repo, orcaRepoId: active.orcaRepo.id, displayName: active.orcaRepo.displayName,
                         worktreePath: active.orcaRepo.path, branch: active.branch
-                    } });
+                    } }, scope);
             }
             const issueBodyByNumber = {};
             const prBodyByNumber = {};
@@ -365,8 +390,11 @@ export class PluginRuntime {
             const bootstrap = buildPanelBootstrap(source, { ...active, focusScope: scope }, {
                 issues, pullRequests, workflows, workflowRuns, contextByNumber, issueBodyByNumber, prBodyByNumber, jobsByRunId
             });
-            if (missingIssues.length || missingJobs.length)
-                await this.deliverBootstrap(bootstrap);
+            if (missingIssues.length || missingJobs.length) {
+                if (!(await this.focusScopeIsCurrent(scope)))
+                    return;
+                await this.deliverBootstrap(bootstrap, scope);
+            }
             await Promise.all([
                 ...missingIssues.map(async (issue) => {
                     const ref = { ...active.ref, number: issue.number };
@@ -383,18 +411,22 @@ export class PluginRuntime {
                 })
             ]);
             await this.prefetchFailedJobAnnotations(gh, active.ref, workflowRuns.slice(0, RUNS_WITH_JOBS), jobsByRunId);
+            if (!(await this.focusScopeIsCurrent(scope)))
+                return;
             bootstrap.generatedAt = new Date().toISOString();
-            await this.deliverBootstrap(bootstrap);
+            await this.deliverBootstrap(bootstrap, scope);
             await this.saveRepositoryCache(cacheKey, bootstrap);
         }
         catch (e) {
+            if (!(await this.focusScopeIsCurrent(scope).catch(() => false)))
+                return;
             const message = e instanceof Error ? e.message : String(e);
             const cached = await this.readCachedBootstrap();
             const denied = e instanceof GitHubError && e.code !== 'rate_limit' && [401, 403, 404].includes(e.status);
             if (denied && cacheKey)
                 await this.storage.delete(cacheKey);
             if (denied || !cached?.repo || cached.focusScope !== scope)
-                await this.deliverBootstrap({ ...emptyBootstrap(message), focusScope: scope });
+                await this.deliverBootstrap({ ...emptyBootstrap(message), focusScope: scope }, scope);
         }
     }
     async handleRpc(method, params) {
@@ -477,6 +509,9 @@ export class PluginRuntime {
             default:
                 throw new Error(`unknown method ${method}`);
         }
+    }
+    async handlePanelOperation(kind, payload, signal) {
+        return handlePanelOperation(kind, payload, () => this.resolveActiveRepository(), this.secrets, signal);
     }
     async requireActiveRepo() {
         const active = await this.resolveActiveRepository();

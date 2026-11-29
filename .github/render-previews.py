@@ -10,7 +10,7 @@ from pathlib import Path
 
 repo = Path.cwd()
 panel = (repo / 'panel.html').read_text()
-dataset = dict(generatedAt='2026-11-28T10:15:00Z', authSource='gh', repo=dict(fullName='hds-vdomingos/orca-github-explorer', displayName='github-explorer', branch='main'), workflows=[dict(id=1,name='Verify release')], pullRequests=[], issues=[], contextByNumber={}, issueBodyByNumber={}, prBodyByNumber={}, jobsByRunId={})
+dataset = dict(generatedAt='2026-11-28T10:15:00Z', authSource='gh', repo=dict(ref=dict(owner='hds-vdomingos',repo='orca-github-explorer'),fullName='hds-vdomingos/orca-github-explorer', displayName='github-explorer', branch='main'), workflows=[dict(id=1,name='Verify release')], pullRequests=[], issues=[], contextByNumber={}, issueBodyByNumber={}, prBodyByNumber={}, jobsByRunId={})
 issue = dict(number=24, title='Keep the selected issue when refreshing', state='open', updatedAt=dataset['generatedAt'], labels=['sidebar','usability'], authorLogin='demo-contributor', url='https://example.invalid/issues/24')
 dataset['issues'] = [issue]
 dataset['issueBodyByNumber']['24'] = '## Current behavior\nRefreshing the Issues tab returns to the list.\n\n## Expected behavior\nKeep the selected issue open while its description updates.\n\n## Acceptance criteria\n- Preserve the selected issue.\n- Update its description and labels.'
@@ -30,32 +30,34 @@ dataset['jobsByRunId']['80'] = [
                           message='Expected the workspace path to retain its spaces.')]),
     dict(name='Ubuntu · package checks', conclusion='success')]
 views = {
+     'dispatch': ("document.getElementById('workflow-load').click();", "document.querySelector('#dispatch-inputs select') !== null"),
     'actions': ('', "document.querySelectorAll('#panel-actions li').length === 6"),
-    'issue': ("setTab('issues');enterIssueDetail(bootstrap.issues[0]);",
+    'issue': ("setTab('issues');enterIssueDetail(bootstrap.issues[0]);document.getElementById('issue-actions').scrollIntoView();",
               "!document.getElementById('item-detail-copy').hidden && !document.getElementById('item-detail-work').hidden"),
     'run-detail': ("enterRunDetail(bootstrap.workflowRuns[0]);requestAnimationFrame(() => document.querySelector('#run-detail-view .detail-scroll').scrollTop = 290);",
                    "document.querySelector('.job-annotations').textContent.includes('launcher.test.ts:42')"),
-    'pr-detail': ("setTab('prs');enterPrDetail(bootstrap.pullRequests[0]);document.getElementById('item-detail-meta-wrap').open=true;",
-                  "document.getElementById('item-detail-meta').textContent.includes('fix/issue-selection')"),
+    'pr-detail': ("setTab('prs');enterPrDetail(bootstrap.pullRequests[0]);await loadPrReviewContext();await new Promise(r=>setTimeout(r,10));document.getElementById('pr-review-actions').scrollIntoView();",
+                  "document.querySelector('#pr-files').textContent.includes('panel.html')"),
 }
 # Use a fixed clock so the dated fixture never displays a stale-data warning.
-panel=panel.replace("<script>", "<script>window.orca = {host:{call: async name => name === 'workspace.readContext' ? {displayName:'github-explorer',branch:'main'} : {}},plugin:{request:async()=>({})}};Date.now = () => Date.parse('2026-11-28T10:16:00Z');</script><script>",1)
+panel=panel.replace("<script>", "<script>window.onerror = (m) => parent.document.documentElement.dataset.error=m;window.orca = {host:{call: async name => name === 'workspace.readContext' ? {displayName:'github-explorer',branch:'main'} : {}},plugin:{request:async(n,p)=>({listWorkflows:{items:[{id:1,name:'Verify release',lastRunAt:'2026-11-28'}]},listBranches:{items:[{name:'main'}]},getWorkflowDetails:{supportsDispatch:true,dispatchInputs:[{name:'platform',type:'choice',options:['All platforms','Windows','macOS','Linux']}]},getPullRequestReviewContext:{headSha:'407da8b',files:[{filename:'panel.html',status:'modified',additions:1,deletions:1}],nextPage:null},getPullRequestDiff:{headSha:'407da8b',diff:'@@ -42 +42 @@\\n- renderList()\\n+ restoreSelection()'},getIssueEditContext:{labels:['sidebar','usability'],assignees:[]}}[p?.operation]||{})}};Date.now = () => Date.parse('2026-11-28T10:16:00Z');</script><script>",1)
 encoded=base64.urlsafe_b64encode(json.dumps(dataset).encode()).decode().rstrip('=')
 panel=re.sub(r'data-orca-gh-bootstrap="[^"]+"',f'data-orca-gh-bootstrap="{encoded}"',panel)
 out=repo/'media'
 out.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     for slug,headline,body in [
-        ('actions','See the run that failed.','The Actions tab follows your focused worktree. Scan recent runs across branches and open one for job details.'),
-        ('issue','Give your agent the issue context.','Read the issue, copy its context, or prepare a worktree command to review and run.'),
+        ('dispatch','Run a workflow.','Choose the branch and inputs for a manual run, then review the dispatch.'),
+        ('actions','Follow your CI runs.','The Actions tab follows your focused worktree. Scan recent runs across branches and open one for job details.'),
+        ('issue','Reply and assign.','Reply from the sidebar, change assignees or labels, or close the issue with a reason.'),
         ('run-detail','Find the failing step.','Open a workflow run to see the job, the step that failed, and the file and line reported by the check.'),
-        ('pr-detail','Review the change in context.','Open a pull request to see its branch, author, and description. Copy its GitHub link to continue the review.')]:
+        ('pr-detail','Review the change in context.','Inspect changed files and comment on a line. Reviews and merges use the commit you inspected.')]:
         if sys.argv[1:] and slug not in sys.argv[1:]:
             continue
         state=panel.replace('</body>',"""<script>
-          window.addEventListener('load', () => setTimeout(() => {
+          window.addEventListener('load', () => setTimeout(async () => {
             %s
-            const ready = %s;
+            await new Promise(r => setTimeout(r, 50)); const ready = %s;
             parent.document.documentElement.dataset.preview = ready ? 'ready' : 'failed';
           }, 100))
         </script></body>""" % views[slug])
@@ -71,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
         </style><main><header>GitHub Explorer for Orca</header><h1>{headline}</h1><p>{body}</p><small>Panel preview · illustrative data</small></main><section><iframe srcdoc="{escape(state,quote=True)}"></iframe></section>'''
         path=Path(tmp)/f'{slug}.html'
         path.write_text(page)
-        chrome=[os.environ.get('CHROME_BIN', 'google-chrome'),'--headless','--no-sandbox','--disable-gpu','--hide-scrollbars','--virtual-time-budget=800','--window-size=1600,1000',f'--user-data-dir={tmp}/profile']
-        dom=subprocess.check_output([*chrome,'--dump-dom',path.as_uri()],text=True)
-        assert '<html data-preview="ready">' in dom, 'Preview missing expected panel content'
-        subprocess.run([*chrome,f'--screenshot={out / (slug+".png")}',path.as_uri()],check=True)
+        chrome=[os.environ.get('CHROME_BIN', 'google-chrome'),'--headless','--no-sandbox','--disable-gpu','--hide-scrollbars','--virtual-time-budget=800','--window-size=1600,1000']
+        dom=subprocess.check_output([*chrome,f'--user-data-dir={tmp}/{slug}-check','--dump-dom',path.as_uri()],text=True)
+        assert '<html data-preview="ready">' in dom, slug + ': ' + dom[:500]
+        subprocess.run([*chrome,f'--user-data-dir={tmp}/{slug}-capture',f'--screenshot={out / (slug+".png")}',path.as_uri()],check=True)

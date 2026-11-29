@@ -1,6 +1,6 @@
 # GitHub Explorer for Orca
 
-Switch worktrees and GitHub Explorer follows. Check recent CI runs, browse open PRs, and copy issue context for your coding agent from Orca’s sidebar.
+Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.
 
 ![Actions tab with illustrative workflow runs](media/actions.png)
 
@@ -8,11 +8,11 @@ Switch worktrees and GitHub Explorer follows. Check recent CI runs, browse open 
 
 | Tab | What you can see and do |
 | --- | --- |
-| Actions | Filter recent workflow runs. Select a run for its branch, commit, status, and available job details. Open Orca’s native Checks panel for checks on the current branch. |
-| PRs | Filter open pull requests, read their cached descriptions, and copy their GitHub links. |
-| Issues | Filter open issues, read their descriptions, and copy a GitHub link or prefetched discussion context. **Work on issue** prepares a worktree command for you to review and run. |
+| Actions | Dispatch workflows with branch-specific inputs, browse older runs, rerun or cancel runs, search run logs, and download artifacts. |
+| PRs | Read changed files, comment on diff lines, approve or request changes, and merge with a head-commit check. |
+| Issues | Create issues, reply, change assignees and labels, or close an issue. **Work on issue** prepares a worktree command for you to review and run. |
 
-The sidebar follows the focused worktree. A folder workspace can display its single registered child Git checkout. If the folder contains multiple registered checkouts, focus the one you want to inspect.
+The sidebar follows the focused worktree. A folder workspace can display its single registered child Git checkout. If the folder contains multiple registered checkouts, focus the one you want to inspect. Writes are restricted to github.com and the repository displayed in the panel; PR comments, reviews, and merges are pinned to the loaded PR head commit.
 
 The worker keeps local snapshots for the three most recently refreshed repositories. Returning to a repository can show its last snapshot while the worker checks GitHub for changes. On a first visit, lists appear before issue discussions and workflow jobs finish loading.
 
@@ -35,7 +35,7 @@ The same archive applies to Windows, macOS, and Linux desktops supported by Orca
 
 ## How it uses your data
 
-The worker runs under your OS account. It reads the focused workspace, uses Git to resolve its origin, and queries the GitHub API using the active GitHub CLI credential. If that credential is unavailable, it can use a token saved in Orca’s plugin secret store. The plugin requests workspace access, notifications, private storage, and private secrets. It caches repository details in Orca’s plugin storage so the sidebar can refresh while it is open.
+The worker runs under your OS account. It reads the focused workspace, uses Git to resolve its origin, and queries the GitHub API using the active GitHub CLI credential. If that credential is unavailable, it can use a token saved in Orca’s plugin secret store. Actions dispatch/rerun/cancel, PR comments/reviews/merges, and issue create/reply/assignment/label/close actions send writes to GitHub after an explicit confirmation. Artifact downloads are saved to your Downloads folder. The plugin requests workspace access, notifications, private storage, and private secrets. It caches repository details in Orca’s plugin storage so the sidebar can refresh while it is open.
 
 ## Troubleshooting
 

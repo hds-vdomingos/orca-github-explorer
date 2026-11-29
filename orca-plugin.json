@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "github-explorer",
   "name": "GitHub Explorer",
-  "version": "0.7.16",
-  "description": "Switch worktrees and GitHub Explorer follows. Check recent CI runs, browse open PRs, and copy issue context for your coding agent from Orca’s sidebar.",
+  "version": "0.8.0",
+  "description": "Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.",
   "engines": {
     "orca": ">=1.4.246"
   },
@@ -77,28 +77,33 @@
   "license": "MIT",
   "cover": {
     "path": "media/actions.png",
-    "alt": "GitHub Explorer Actions tab with a failed run and its branch visible."
+    "alt": "GitHub Explorer Actions tab with the Run workflow button and recent CI results."
   },
   "screenshots": [
     {
       "path": "media/actions.png",
-      "alt": "Actions tab with example workflow runs, branches and CI results.",
-      "caption": "See recent CI runs for the focused repository."
+      "alt": "Actions sidebar with the workflow button and CI results across branches.",
+      "caption": "Check CI for the focused worktree."
+    },
+    {
+      "path": "media/dispatch.png",
+      "alt": "Workflow dispatch form showing a branch and a choice input.",
+      "caption": "Choose a workflow, branch, and inputs before dispatch."
     },
     {
       "path": "media/run-detail.png",
-      "alt": "Expanded failed Windows job with a failed launcher step and a file and line annotation.",
-      "caption": "Inspect a failed job, its steps, and its check annotation."
+      "alt": "Failed Windows job with a step annotation and rerun controls.",
+      "caption": "Find the failing step and rerun failed jobs."
     },
     {
       "path": "media/pr-detail.png",
-      "alt": "Open pull request showing its branch, author, description, verification notes, and Copy GitHub link button.",
-      "caption": "Read a pull request before opening it on GitHub."
+      "alt": "Pull request review with changed files and a diff for the loaded commit.",
+      "caption": "Review the changed lines before commenting or merging."
     },
     {
       "path": "media/issue.png",
-      "alt": "Issue detail with its description and the Copy context and Work on issue buttons.",
-      "caption": "Read an issue and take its context into your next task."
+      "alt": "Issue details with inline reply and assignment controls.",
+      "caption": "Reply to an issue or update its assignment."
     }
   ]
 }

@@ -21,7 +21,7 @@
         font-family: system-ui, sans-serif;
         font-size: 13px;
         color: var(--foreground, #ddd);
-        background: var(--background, transparent);
+        background: var(--background, #1e1e1e);
       }
       .panel-top {
         flex-shrink: 0;
@@ -29,7 +29,7 @@
       .list-head {
         flex-shrink: 0;
       }
-      #main-chrome[hidden] { display: none; }
+      [hidden] { display: none !important; }
       #main-chrome {
         display: flex;
         flex-direction: column;
@@ -148,6 +148,31 @@
         border-color: var(--primary, #238636);
         color: var(--primary-foreground, #fff);
       }
+      input:not([type='search']), select, textarea {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--border, #555);
+        border-radius: 6px;
+        background: var(--secondary, #2a2a2a);
+        color: inherit;
+        font: inherit;
+      }
+      textarea { min-height: 64px; resize: vertical; }
+      label { display: block; margin: 8px 0 4px; font-size: 12px; font-weight: 600; }
+      input[type='checkbox'] { width: auto; }
+      :focus-visible { outline: 2px solid var(--ring, #58a6ff); outline-offset: 2px; }
+      .form-stack { display: grid; gap: 8px; margin: 8px 0; }
+      .inline-confirmation {
+        margin: 8px 0;
+        padding: 10px;
+        border: 1px solid var(--border, #555);
+        border-radius: 6px;
+        background: var(--secondary, #2a2a2a);
+      }
+      .inline-confirmation p { margin: 0 0 8px; }
+      .inline-confirmation .actions { margin: 0; }
+      .form-error { color: var(--destructive, #ff7b72); }
       ul {
         list-style: none;
         margin: 0;
@@ -353,7 +378,7 @@
       }
       .body-truncated-hint {
         margin: 0 0 8px;
-        font-size: 11px;
+        font-size: 12px;
         color: var(--muted-foreground, #999);
       }
       .detail-section--prose {
@@ -612,9 +637,17 @@
         <button type="button" role="tab" id="tab-issues" aria-selected="false">Issues</button>
       </div>
       <div class="toolbar">
-        <input id="filter" type="search" placeholder="Filter list" aria-label="Filter" />
+        <input id="filter" data-preserve="filter" type="search" placeholder="Filter list" aria-label="Filter" />
         <button id="refresh-ctx" type="button" title="Refresh worktree line (GitHub data auto-syncs in background)">↻</button>
+        <button id="workflow-load" type="button" aria-controls="workflow-dispatch" aria-expanded="false">Run workflow…</button>
+        <button id="issue-create" type="button" hidden>Create issue</button>
       </div>
+      <form id="issue-create-form" class="form-stack" hidden>
+        <label for="issue-create-title">Title</label><input id="issue-create-title" data-preserve="issueCreate.title" type="text" required maxlength="256" />
+        <label for="issue-create-body">Description</label><textarea id="issue-create-body" data-preserve="issueCreate.body"></textarea>
+        <button id="issue-create-submit" type="submit">Review issue</button>
+        <div id="issue-create-confirm"></div>
+      </form>
       <p id="status" class="muted" role="status"></p>
       <div id="copy-box" hidden>
         <div class="copy-box-row">
@@ -649,13 +682,17 @@
         </div>
         <div class="detail-section">
           <h3>Logs</h3>
-          <p id="run-detail-log-hint" class="log-placeholder muted">
-            Step names and check annotations (when synced) appear under each job. Full logs live in Orca’s Checks panel
-            for this branch.
-          </p>
+          <p id="run-detail-log-hint" class="log-placeholder muted">Search this run’s logs by text.</p>
+          <div class="actions"><input id="run-log-query" data-preserve="runLog.query" type="search" placeholder="Search logs" aria-label="Search run logs" /><button id="run-log-search" type="button">Search</button></div>
+          <pre id="run-log-results" class="log-placeholder" hidden></pre>
+          <div id="run-artifacts"></div>
+          <div id="run-confirm"></div>
         </div>
       </div>
       <div class="actions">
+        <button id="run-rerun-failed" type="button">Rerun failed jobs</button>
+        <button id="run-rerun-all" type="button">Rerun all</button>
+        <button id="run-cancel" type="button">Cancel run</button>
         <button id="run-detail-copy-url" type="button">Copy GitHub link</button>
         <button id="run-detail-checks" type="button">Branch CI (Checks)</button>
       </div>
@@ -682,6 +719,54 @@
           </p>
           <div id="item-detail-body" class="item-prose" hidden></div>
         </div>
+        <section id="pr-review-actions" class="detail-section" hidden>
+          <h3>Review changes</h3>
+          <p id="pr-review-head" class="muted"></p>
+          <div class="actions">
+            <button id="pr-load-files" type="button">Load changed files</button>
+          </div>
+          <div id="pr-files"></div>
+          <pre id="pr-diff" hidden></pre>
+          <form id="pr-line-comment-form" class="form-stack">
+            <h4>Comment on a changed line</h4>
+            <label for="pr-comment-file">File</label><select id="pr-comment-file" data-preserve="prComment.file" required></select>
+            <label for="pr-comment-line">Line number</label><input id="pr-comment-line" data-preserve="prComment.line" type="number" min="1" step="1" required />
+            <label for="pr-comment-side">Diff side</label><select id="pr-comment-side" data-preserve="prComment.side"><option value="RIGHT">Right</option><option value="LEFT">Left</option></select>
+            <label for="pr-comment-body">Comment</label><textarea id="pr-comment-body" data-preserve="prComment.body" required></textarea>
+            <button id="pr-comment-submit" type="submit">Review comment</button>
+          </form>
+          <form id="pr-review-form" class="form-stack">
+            <label for="pr-review-body">Review note</label><textarea id="pr-review-body" data-preserve="prReview.body"></textarea>
+            <div class="actions"><button id="pr-approve" type="button">Approve</button><button id="pr-request-changes" type="button">Request changes</button></div>
+          </form>
+          <form id="pr-merge-form" class="form-stack">
+            <label for="pr-merge-method">Merge method</label>
+            <select id="pr-merge-method" data-preserve="prMerge.method"><option value="squash">Squash</option><option value="merge">Merge commit</option><option value="rebase">Rebase</option></select>
+            <button id="pr-merge" type="button">Review merge</button>
+          </form>
+          <div id="pr-confirm"></div>
+        </section>
+        <section id="issue-actions" class="detail-section" hidden>
+          <h3>Issue actions</h3>
+          <div class="actions">
+            <label for="issue-close-reason">Close as</label>
+            <select id="issue-close-reason" data-preserve="issueClose.reason"><option value="completed">Completed</option><option value="not_planned">Not planned</option></select>
+            <button id="issue-close" type="button">Review close</button>
+          </div>
+          <form id="issue-reply-form" class="form-stack">
+            <label for="issue-reply-body">Reply</label><textarea id="issue-reply-body" data-preserve="issueReply.body" required></textarea>
+            <button id="issue-reply" type="submit">Review reply</button>
+          </form>
+          <form id="issue-assign-form" class="form-stack">
+            <label for="issue-assignees">Assignees (comma separated logins)</label><input id="issue-assignees" data-preserve="issueEdit.assignees" type="text" />
+            <button id="issue-assign" type="submit">Review assignment</button>
+          </form>
+          <form id="issue-labels-form" class="form-stack">
+            <label for="issue-label-values">Labels (comma separated)</label><input id="issue-label-values" data-preserve="issueEdit.labels" type="text" />
+            <button id="issue-labels" type="submit">Review label changes</button>
+          </form>
+          <div id="issue-confirm"></div>
+        </section>
       </div>
       <div class="actions">
         <button id="item-detail-copy-url" type="button">Copy GitHub link</button>
@@ -690,7 +775,7 @@
       </div>
     </div>
     </div>
-    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjhUMjA6MzU6MTcuNzI3WiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
+    <div id="orca-gh-bootstrap" data-orca-gh-bootstrap="eyJnZW5lcmF0ZWRBdCI6IjIwMjYtMTEtMjlUMTE6NDE6MTIuODc2WiIsImF1dGhTb3VyY2UiOiJub25lIiwicmVwbyI6bnVsbCwiZXJyb3IiOiJMb2FkaW5nIEdpdEh1YiBkYXRhIGZvciB0aGUgZm9jdXNlZCB3b3JrdHJlZeKApiIsImlzc3VlcyI6W10sInB1bGxSZXF1ZXN0cyI6W10sIndvcmtmbG93cyI6W10sIndvcmtmbG93UnVucyI6W10sImNvbnRleHRCeU51bWJlciI6e30sImlzc3VlQm9keUJ5TnVtYmVyIjp7fSwicHJCb2R5QnlOdW1iZXIiOnt9LCJqb2JzQnlSdW5JZCI6e319" hidden></div>
     <script>
       'use strict'
       var bootstrap = null
@@ -703,6 +788,19 @@
       var detailUrl = null
       var workspaceCtx = null
       var focusedBranch = null
+      var nextOlderRunPage = 2
+      var selectedReviewHead = null
+      var selectedReviewFiles = []
+      var selectedReviewNextPage = null
+      var selectedReviewPage = 1
+      var selectedReviewDiff = ''
+      var selectedReviewDiffTruncated = false
+      var runArtifactsById = {}
+      var runSearchById = {}
+      var pendingPanelAction = null
+      var dispatchFormOpen = false
+      var issueCreateOpen = false
+      var issueEditContext = null
       var SYNC_RUNS_CAP = 100
       var PANEL_BOOTSTRAP_STORAGE_KEY = 'panel_bootstrap_v1'
       var lastEndSyncNudge = 0
@@ -916,6 +1014,217 @@
         el.className = isError ? 'error' : 'muted'
       }
 
+      function panelOperation(kind, operation, params, confirmToken) {
+        if (!bootstrap || !bootstrap.repo) return Promise.reject(new Error('Repository data is not ready. Refresh the panel and try again.'))
+        var request = {
+          repo: Object.assign({}, bootstrap.repo.ref, { branch: bootstrap.repo.branch }),
+          operation: operation,
+          params: params || {}
+        }
+        if (confirmToken) request.confirmToken = confirmToken
+        return window.orca.plugin.request(kind + '-operation', request, { timeoutMs: 60000 })
+      }
+
+      function runAction(operation, params, successText) {
+        setStatus('Working…')
+        return panelOperation('actions', operation, params).then(function (result) {
+          setStatus(successText || 'Completed.')
+          return result
+        }).catch(function (error) {
+          setStatus(String(error.message || error), true)
+          throw error
+        })
+      }
+
+      function collaborationAction(operation, params, successText) {
+        setStatus('Working…')
+        return panelOperation('collaboration', operation, params).then(function (result) {
+          setStatus(successText || 'Completed.')
+          return result
+        }).catch(function (error) {
+          var message = String(error.message || error)
+          if (/head changed/i.test(message)) message += '. Reload the review context before continuing.'
+          setStatus(message, true)
+          throw error
+        })
+      }
+
+      function startMutation(kind, operation, params, message, hostId, successText) {
+        pendingPanelAction = {
+          kind: kind,
+          operation: operation,
+          params: params,
+          message: message,
+          confirmHostId: hostId,
+          successText: successText,
+          phase: 'preparing',
+          confirmToken: null
+        }
+        persistUiState()
+        var protectedOperation = (kind === 'actions' && ['dispatch', 'rerun', 'cancel'].includes(operation)) ||
+          (kind === 'collaboration' && ['mergePullRequest', 'closeIssue'].includes(operation))
+        if (!protectedOperation) {
+          pendingPanelAction.phase = 'confirming'
+          persistUiState()
+          renderPendingConfirmation()
+          return Promise.resolve()
+        }
+        setStatus('Preparing confirmation…')
+        return panelOperation(kind, operation, params).then(function (result) {
+          if (!result || !result.confirmationRequired || !result.confirmToken) throw new Error('The worker did not prepare this confirmation. Try again.')
+          pendingPanelAction.confirmToken = result.confirmToken
+          pendingPanelAction.message = result.message || message
+          pendingPanelAction.expiresAt = result.expiresAt
+          pendingPanelAction.phase = 'confirming'
+          persistUiState()
+          renderPendingConfirmation()
+        }).catch(function (error) {
+          pendingPanelAction = null
+          persistUiState()
+          setStatus(String(error.message || error), true)
+        })
+      }
+
+      function renderPendingConfirmation() {
+        if (!pendingPanelAction) return
+        var host = document.getElementById(pendingPanelAction.confirmHostId)
+        if (!host) return
+        host.innerHTML = ''
+        var panel = document.createElement('section')
+        panel.className = 'inline-confirmation'
+        panel.setAttribute('role', 'group')
+        panel.setAttribute('aria-labelledby', 'pending-confirmation-message')
+        var message = document.createElement('p')
+        message.id = 'pending-confirmation-message'
+        message.textContent = pendingPanelAction.phase === 'submitting'
+          ? 'The request may have completed before this panel refreshed. Refresh GitHub data to verify before retrying.'
+          : pendingPanelAction.message
+        panel.appendChild(message)
+        var actions = document.createElement('div')
+        actions.className = 'actions'
+        if (pendingPanelAction.phase === 'confirming') {
+          var confirm = document.createElement('button')
+          confirm.type = 'button'
+          confirm.className = 'primary'
+          confirm.textContent = 'Confirm and continue'
+          confirm.setAttribute('data-confirm-action', 'confirm')
+          confirm.addEventListener('click', confirmPendingAction)
+          actions.appendChild(confirm)
+        } else if (pendingPanelAction.phase === 'expired') {
+          var prepare = document.createElement('button')
+          prepare.type = 'button'
+          prepare.className = 'primary'
+          prepare.textContent = 'Prepare confirmation again'
+          prepare.addEventListener('click', repreparePendingAction)
+          actions.appendChild(prepare)
+          var cancelExpired = document.createElement('button')
+          cancelExpired.type = 'button'
+          cancelExpired.textContent = 'Dismiss'
+          cancelExpired.addEventListener('click', cancelPendingAction)
+          actions.appendChild(cancelExpired)
+        } else if (pendingPanelAction.phase === 'submitting') {
+          var dismiss = document.createElement('button')
+          dismiss.type = 'button'
+          dismiss.textContent = 'Dismiss pending notice'
+          dismiss.setAttribute('data-confirm-action', 'cancel')
+          dismiss.addEventListener('click', cancelPendingAction)
+          actions.appendChild(dismiss)
+        }
+        if (pendingPanelAction.phase === 'confirming') {
+          var cancel = document.createElement('button')
+          cancel.type = 'button'
+          cancel.textContent = 'Cancel'
+          cancel.setAttribute('data-confirm-action', 'cancel')
+          cancel.addEventListener('click', cancelPendingAction)
+          actions.appendChild(cancel)
+        }
+        panel.appendChild(actions)
+        host.appendChild(panel)
+        var firstAction = actions.querySelector('button')
+        if (firstAction) firstAction.focus()
+      }
+
+      function repreparePendingAction() {
+        if (!pendingPanelAction || pendingPanelAction.phase !== 'expired') return
+        var pending = pendingPanelAction
+        pending.phase = 'preparing'
+        setStatus('Preparing confirmation…')
+        panelOperation(pending.kind, pending.operation, pending.params).then(function (result) {
+          if (!result || !result.confirmationRequired || !result.confirmToken) throw new Error('The worker did not prepare this confirmation. Try again.')
+          pending.confirmToken = result.confirmToken
+          pending.message = result.message || pending.message
+          pending.expiresAt = result.expiresAt
+          pending.phase = 'confirming'
+          persistUiState()
+          renderPendingConfirmation()
+        }).catch(function (error) {
+          pendingPanelAction = null
+          persistUiState()
+          setStatus(String(error.message || error), true)
+        })
+      }
+
+      function confirmPendingAction() {
+        if (!pendingPanelAction || pendingPanelAction.phase !== 'confirming') return
+        var pending = pendingPanelAction
+        pending.phase = 'submitting'
+        persistUiState()
+        renderPendingConfirmation()
+        setStatus('Sending request…')
+        panelOperation(pending.kind, pending.operation, pending.params, pending.confirmToken || undefined)
+          .then(function (result) {
+            if (result && result.confirmationRequired && result.confirmToken) {
+              pending.confirmToken = result.confirmToken
+              pending.message = result.message || pending.message
+              pending.expiresAt = result.expiresAt
+              pending.phase = 'confirming'
+              persistUiState()
+              renderPendingConfirmation()
+              return
+            }
+            var completedHost = document.getElementById(pending.confirmHostId)
+            if (completedHost) completedHost.innerHTML = ''
+            pendingPanelAction = null
+            persistUiState()
+            setStatus(pending.successText || 'Completed.')
+            if (pending.operation === 'createIssue') {
+              issueCreateOpen = false
+              document.getElementById('issue-create-form').reset()
+              document.getElementById('issue-create-form').hidden = true
+              document.getElementById('issue-create').textContent = 'Create issue'
+            }
+            if (pending.operation === 'closeIssue') {
+              document.getElementById('issue-actions').hidden = true
+            }
+          })
+          .catch(function (error) {
+            var failedHost = document.getElementById(pending.confirmHostId)
+            if (failedHost) failedHost.innerHTML = ''
+            pendingPanelAction = null
+            persistUiState()
+            setStatus(String(error.message || error), true)
+          })
+      }
+
+      function cancelPendingAction() {
+        if (!pendingPanelAction) return
+        var host = document.getElementById(pendingPanelAction.confirmHostId)
+        if (host) host.innerHTML = ''
+        pendingPanelAction = null
+        persistUiState()
+        setStatus('Confirmation cancelled.')
+      }
+
+      function discardConfirmationForTargetChange(hostIds) {
+        if (!pendingPanelAction || pendingPanelAction.phase === 'submitting') return
+        var targets = hostIds || []
+        if (targets.indexOf(pendingPanelAction.confirmHostId) === -1) return
+        var host = document.getElementById(pendingPanelAction.confirmHostId)
+        if (host) host.innerHTML = ''
+        pendingPanelAction = null
+        persistUiState()
+      }
+
       function escapeHtml(s) {
         return String(s)
           .replace(/&/g, '&amp;')
@@ -931,10 +1240,10 @@
       // window.name survives same-frame reloads; localStorage may throw in the sandboxed iframe.
       function loadUiState() {
         try {
-          return JSON.parse(localStorage.getItem('orca-gh-ui') || window.name || '{}') || {}
+          return JSON.parse(window.name || localStorage.getItem('orca-gh-ui') || '{}') || {}
         } catch (e) {
           try {
-            return JSON.parse(window.name || '{}') || {}
+            return JSON.parse(localStorage.getItem('orca-gh-ui') || '{}') || {}
           } catch (e2) {
             return {}
           }
@@ -942,28 +1251,106 @@
       }
 
       function saveUiState() {
-        var raw = JSON.stringify({ tab: activeTab, filter: document.getElementById('filter').value })
-        window.name = raw
+        persistUiState()
+      }
+
+      function getTargetKey(b) {
+        if (!b || !b.repo) return ''
+        return [b.repo.ref.host || 'github.com', b.repo.ref.owner, b.repo.ref.repo, b.repo.worktreePath || '', b.repo.branch || ''].join('|').toLowerCase()
+      }
+
+      function persistUiState() {
+        var formValues = Object.assign({}, uiState && uiState.formValues || {})
+        document.querySelectorAll('[data-preserve]').forEach(function (field) {
+          formValues[field.dataset.preserve] = field.type === 'checkbox'
+            ? { checked: field.checked }
+            : { value: field.value }
+        })
+        uiState = Object.assign({}, uiState || {}, {
+          version: 2,
+          targetKey: getTargetKey(bootstrap) || (uiState && uiState.targetKey) || '',
+          tab: activeTab,
+          filter: document.getElementById('filter').value,
+          selectedIssue: selectedIssue,
+          selectedPr: selectedPr,
+          selectedRun: selectedRun,
+          detailKind: runDetailOpen ? 'run' : itemDetailOpen ? (selectedPr != null ? 'pr' : 'issue') : null,
+          formValues: formValues,
+          dispatchOpen: dispatchFormOpen,
+          issueCreateOpen: issueCreateOpen,
+          issueEditContext: issueEditContext,
+          review: {
+            headSha: selectedReviewHead,
+            files: selectedReviewFiles,
+            nextPage: selectedReviewNextPage,
+            page: selectedReviewPage,
+            diff: selectedReviewDiff,
+            diffTruncated: selectedReviewDiffTruncated
+          },
+          runArtifacts: runArtifactsById,
+          runSearch: runSearchById,
+          pendingAction: pendingPanelAction
+        })
+        var raw = JSON.stringify(uiState)
+        try { window.name = raw } catch (e) { /* sandboxed frames may reject window.name */ }
         try {
           localStorage.setItem('orca-gh-ui', raw)
         } catch (e) {
-          /* sandboxed: window.name only */
+          /* the same-frame name is the fallback for opaque panel origins */
         }
+      }
+
+      function restorePreservedField(field) {
+        if (!uiState || !uiState.formValues) return
+        var saved = uiState.formValues[field.dataset.preserve]
+        if (!saved) return
+        if (field.type === 'checkbox') field.checked = !!saved.checked
+        else if (typeof saved.value === 'string') field.value = saved.value
+      }
+
+      function resetUiStateForTarget() {
+        uiState = {}
+        selectedIssue = null
+        selectedPr = null
+        selectedRun = null
+        selectedReviewHead = null
+        selectedReviewFiles = []
+        selectedReviewNextPage = null
+        selectedReviewDiff = ''
+        selectedReviewDiffTruncated = false
+        runArtifactsById = {}
+        runSearchById = {}
+        pendingPanelAction = null
+        dispatchFormOpen = false
+        document.getElementById('workflow-dispatch')?.remove()
+        issueCreateOpen = false
+        issueEditContext = null
+        runDetailOpen = false
+        itemDetailOpen = false
+        document.querySelectorAll('[data-preserve]').forEach(function (field) {
+          if (field.type === 'checkbox') field.checked = false
+          else field.value = ''
+        })
+        try { localStorage.removeItem('orca-gh-ui') } catch (e) {}
+        try { window.name = '' } catch (e) {}
       }
 
       function setTab(tab) {
         activeTab = tab
-        saveUiState()
         exitFullDetail(false)
         ;['actions', 'prs', 'issues'].forEach(function (name) {
           var selected = name === tab
           document.getElementById('tab-' + name).setAttribute('aria-selected', selected ? 'true' : 'false')
         })
+        document.getElementById('workflow-load').hidden = tab !== 'actions'
         document.getElementById('panel-actions').hidden = tab !== 'actions'
         document.getElementById('list-prs').hidden = tab !== 'prs'
         document.getElementById('list-issues').hidden = tab !== 'issues'
+        document.getElementById('issue-create').hidden = tab !== 'issues'
+        document.getElementById('issue-create-form').hidden = tab !== 'issues' || !issueCreateOpen
         renderActiveList()
         refreshDetail()
+        persistUiState()
       }
 
       function shortSha(sha) {
@@ -1424,6 +1811,12 @@
           )
           return
         }
+        var nextTargetKey = getTargetKey(bootstrap)
+        if (uiState && uiState.targetKey && nextTargetKey && uiState.targetKey !== nextTargetKey) {
+          resetUiStateForTarget()
+        }
+        if (!uiState) uiState = {}
+        uiState.targetKey = nextTargetKey
         showMainChrome()
         bootstrap.workflowRuns = bootstrap.workflowRuns || []
         bootstrap.workflows = bootstrap.workflows || []
@@ -1569,26 +1962,28 @@
         var synced = (runs || []).length
         var foot = document.createElement('p')
         foot.className = 'muted list-foot'
-        if (synced >= SYNC_RUNS_CAP) {
-          foot.textContent =
-            'End of list — newest ' +
-            SYNC_RUNS_CAP +
-            ' runs (plugin cap). Scrolling cannot load older runs; use GitHub Actions or Orca Checks.'
-        } else {
-          foot.textContent =
-            'End of list — ' +
-            synced +
-            ' runs loaded (up to ' +
-            SYNC_RUNS_CAP +
-            ' per sync). Background refresh ~30s (~8s while CI runs); use ↻ Refresh context.'
-        }
+        foot.textContent = synced + ' recent runs loaded. Load older runs when you need more history.'
         wrap.appendChild(foot)
         var actions = document.createElement('div')
         actions.className = 'list-foot-actions'
         var btn = document.createElement('button')
         btn.type = 'button'
-        btn.textContent = synced >= SYNC_RUNS_CAP ? 'Auto-refresh info' : 'Refresh info'
-        btn.addEventListener('click', requestSyncFromPanel)
+        btn.textContent = 'Load older runs'
+        btn.disabled = nextOlderRunPage === null
+        btn.addEventListener('click', function () {
+          if (nextOlderRunPage === null || !bootstrap) return
+          btn.disabled = true
+          panelOperation('actions', 'listRuns', { page: nextOlderRunPage, perPage: 100 })
+            .then(function (page) {
+              var byId = new Map((bootstrap.workflowRuns || []).map(function (run) { return [run.id, run] }))
+              ;(page.items || []).forEach(function (run) { byId.set(run.id, run) })
+              bootstrap.workflowRuns = Array.from(byId.values()).sort(function (a, b) { return Date.parse(b.createdAt) - Date.parse(a.createdAt) })
+              nextOlderRunPage = page.nextPage
+              renderActions(bootstrap.workflows || [], bootstrap.workflowRuns)
+              setStatus('Loaded older runs.')
+            })
+            .catch(function (error) { setStatus(String(error.message || error), true); btn.disabled = false })
+        })
         actions.appendChild(btn)
         wrap.appendChild(actions)
         var sentinel = document.createElement('div')
@@ -1601,11 +1996,33 @@
 
       function renderActions(workflows, runs) {
         var root = document.getElementById('panel-actions')
-        root.innerHTML = ''
+        var dispatch = root.querySelector('#workflow-dispatch')
+        if (!dispatch) {
+          dispatch = document.createElement('section')
+          dispatch.id = 'workflow-dispatch'
+          dispatch.innerHTML = '<div id="workflow-form" class="form-stack"></div><div id="workflow-confirm"></div>'
+          root.prepend(dispatch)
+        }
+        var toggle = document.getElementById('workflow-load')
+        dispatch.hidden = !dispatchFormOpen
+        toggle.setAttribute('aria-expanded', String(dispatchFormOpen))
+        toggle.textContent = dispatchFormOpen ? 'Hide workflow form' : 'Run workflow…'
+        if (dispatchFormOpen && !toggle.disabled && !dispatch.querySelector('#dispatch-workflow')) {
+          loadWorkflowForm(dispatch, toggle)
+        }
+        var runsRoot = root.querySelector('#action-runs')
+        if (!runsRoot) {
+          runsRoot = document.createElement('div')
+          runsRoot.id = 'action-runs'
+          root.appendChild(runsRoot)
+        }
+        runsRoot.innerHTML = ''
         var q = filterText()
         if (!runs.length) {
-          root.innerHTML =
-            '<p class="muted">No workflow runs returned. Check repo Actions tab on GitHub and token scopes (repo + actions:read).</p>'
+          var empty = document.createElement('p')
+          empty.className = 'muted'
+          empty.textContent = 'No workflow runs returned yet. You can still manually dispatch any workflow above.'
+          runsRoot.appendChild(empty)
           return
         }
         var ul = document.createElement('ul')
@@ -1616,11 +2033,111 @@
           appendActionRunRow(ul, run, workflows, runs)
         })
         if (q && shown === 0) {
-          root.innerHTML = '<p class="muted">No runs match the filter.</p>'
+          var noMatches = document.createElement('p')
+          noMatches.className = 'muted'
+          noMatches.textContent = 'No runs match the filter.'
+          runsRoot.appendChild(noMatches)
           return
         }
-        root.appendChild(ul)
-        updateActionsListFoot(root, runs)
+        runsRoot.appendChild(ul)
+        updateActionsListFoot(runsRoot, runs)
+      }
+
+      function loadWorkflowForm(dispatch, button) {
+        if (!dispatch || !button) return
+        button.disabled = true
+        Promise.all([
+            panelOperation('actions', 'listWorkflows', { page: 1, perPage: 100 }),
+            panelOperation('actions', 'listBranches', { page: 1, perPage: 100 })
+          ]).then(function (values) {
+            var workflowRows = values[0].items || []
+            var branchRows = values[1].items || []
+            if (!workflowRows.length) throw new Error('No workflows are available for this repository.')
+            var form = dispatch.querySelector('#workflow-form')
+            form.innerHTML = '<label for="dispatch-workflow">Workflow</label><select id="dispatch-workflow" data-preserve="dispatch.workflowId"></select><label for="dispatch-branch">Branch</label><select id="dispatch-branch" data-preserve="dispatch.branch"></select><div id="dispatch-inputs"></div><button id="dispatch-submit" type="button" class="primary">Review dispatch</button>'
+            var workflowSelect = form.querySelector('#dispatch-workflow')
+            workflowRows.forEach(function (workflow) {
+              var option = document.createElement('option')
+              option.value = workflow.id
+              option.textContent = workflow.name + (workflow.lastRunAt ? '' : ' · never run')
+              if (String(uiState.formValues?.['dispatch.workflowId']?.value || '') === String(workflow.id)) option.selected = true
+              workflowSelect.appendChild(option)
+            })
+            var branchSelect = form.querySelector('#dispatch-branch')
+            branchRows.forEach(function (branch) {
+              var option = document.createElement('option')
+              option.value = branch.name
+              option.textContent = branch.name
+              if (String(uiState.formValues?.['dispatch.branch']?.value || '') === branch.name || (!uiState.formValues?.['dispatch.branch'] && branch.name === bootstrap.repo.branch)) option.selected = true
+              branchSelect.appendChild(option)
+            })
+            restorePreservedField(workflowSelect)
+            restorePreservedField(branchSelect)
+            var detailRequest = 0
+            function drawInputs() {
+              persistUiState()
+              var target = form.querySelector('#dispatch-inputs')
+              var submit = form.querySelector('#dispatch-submit')
+              target.textContent = 'Loading workflow inputs…'
+              submit.disabled = true
+              var chosenWorkflow = workflowRows.find(function (row) { return String(row.id) === workflowSelect.value })
+              var currentRequest = ++detailRequest
+              panelOperation('actions', 'getWorkflowDetails', { workflowId: chosenWorkflow.id, ref: branchSelect.value }).then(function (details) {
+              if (currentRequest !== detailRequest) return
+              target.innerHTML = ''
+              if (!details.supportsDispatch) {
+                target.textContent = 'This workflow does not declare workflow_dispatch on the selected branch.'
+                submit.disabled = true
+                return
+              }
+              var inputs = details.dispatchInputs || []
+              inputs.forEach(function (input) {
+                var label = document.createElement('label')
+                label.textContent = input.name + (input.required ? ' *' : '')
+                if (input.description) label.title = input.description
+                var field
+                if (input.options && input.options.length) {
+                  field = document.createElement('select')
+                  input.options.forEach(function (value) { var option = document.createElement('option'); option.value = value; option.textContent = value; field.appendChild(option) })
+                } else {
+                  field = document.createElement('input')
+                  field.type = input.type === 'boolean' ? 'checkbox' : input.type === 'number' ? 'number' : 'text'
+                  if (field.type === 'checkbox') field.checked = input.default === true || input.default === 'true'
+                  else field.value = input.default == null ? '' : String(input.default)
+                  field.required = !!input.required
+                }
+                field.dataset.inputName = input.name
+                field.dataset.preserve = 'dispatch.input.' + workflowSelect.value + '.' + encodeURIComponent(branchSelect.value) + '.' + input.name
+                label.appendChild(field)
+                target.appendChild(label)
+                restorePreservedField(field)
+              })
+              if (!inputs.length) target.innerHTML = '<p class="muted">This workflow declares no dispatch inputs.</p>'
+              submit.disabled = false
+              }).catch(function (error) {
+                target.textContent = String(error.message || error)
+                submit.disabled = true
+              })
+            }
+            workflowSelect.addEventListener('change', drawInputs)
+            branchSelect.addEventListener('change', drawInputs)
+            drawInputs()
+            form.querySelector('#dispatch-submit').addEventListener('click', function () {
+              var inputs = {}
+              var valid = true
+              form.querySelectorAll('[data-input-name]').forEach(function (field) {
+                if (field.required && field.type !== 'checkbox' && !field.value.trim()) valid = false
+                if (field.type === 'checkbox') inputs[field.dataset.inputName] = field.checked ? 'true' : 'false'
+                else if (field.value !== '') inputs[field.dataset.inputName] = field.value
+              })
+              if (!valid || !branchSelect.value) { setStatus('Choose a branch and fill required inputs.', true); return }
+              var workflow = workflowRows.find(function (row) { return String(row.id) === workflowSelect.value })
+              startMutation('actions', 'dispatch', { workflowId: workflow.id, ref: branchSelect.value, inputs: inputs },
+                'Dispatch ' + workflow.name + ' on ' + branchSelect.value + '?', 'workflow-confirm', 'Workflow dispatched.')
+            })
+          }).catch(function (error) {
+            setStatus(String(error.message || error), true)
+          }).finally(function () { button.disabled = false })
       }
 
       function renderPrs(prs) {
@@ -1710,10 +2227,21 @@
       }
 
       function enterIssueDetail(issue, skipListToggle) {
+        var view = document.getElementById('item-detail-view')
+        var itemKey = 'issue:' + issue.number
+        var sameTarget = view.dataset.itemKey === itemKey
+        var targetChanged = (!!view.dataset.itemKey && view.dataset.itemKey !== itemKey) || (!view.dataset.itemKey && !itemDetailOpen)
+        if (targetChanged) discardConfirmationForTargetChange(['issue-confirm'])
         itemDetailOpen = true
         runDetailOpen = false
         showListChromeForDetail('item')
         selectedIssue = issue.number
+        if (targetChanged) {
+          issueEditContext = null
+          document.getElementById('issue-reply-form').reset()
+          document.getElementById('issue-assign-form').reset()
+          document.getElementById('issue-labels-form').reset()
+        }
         selectedPr = null
         selectedRun = null
         detailUrl = issue.url
@@ -1741,14 +2269,54 @@
         renderItemDescription(body)
         document.getElementById('item-detail-copy').hidden = false
         document.getElementById('item-detail-work').hidden = false
+        document.getElementById('issue-actions').hidden = issue.state !== 'open'
+        document.getElementById('pr-review-actions').hidden = true
+        view.dataset.itemKey = itemKey
+        if (sameTarget) return
+        loadIssueEditContext().then(function (context) {
+          if (selectedIssue !== issue.number || !itemDetailOpen) return
+          issueEditContext = context
+          if (!uiState.formValues || !uiState.formValues['issueEdit.assignees']) {
+            document.getElementById('issue-assignees').value = (context.assignees || []).join(', ')
+          }
+          if (!uiState.formValues || !uiState.formValues['issueEdit.labels']) {
+            document.getElementById('issue-label-values').value = (context.labels || []).join(', ')
+          }
+          persistUiState()
+        }).catch(function (error) { setStatus(String(error.message || error), true) })
         resetDetailScroll()
       }
 
       function enterPrDetail(pr, skipListToggle) {
+        var view = document.getElementById('item-detail-view')
+        var itemKey = 'pr:' + pr.number
+        var sameTarget = view.dataset.itemKey === itemKey
+        var targetChanged = (!!view.dataset.itemKey && view.dataset.itemKey !== itemKey) || (!view.dataset.itemKey && !itemDetailOpen)
+        var headChanged = !!(selectedReviewHead && pr.headSha && selectedReviewHead !== pr.headSha)
+        if (targetChanged) discardConfirmationForTargetChange(['pr-confirm'])
+        if (headChanged) {
+          selectedReviewHead = null
+          selectedReviewFiles = []
+          selectedReviewNextPage = null
+          selectedReviewPage = 1
+          selectedReviewDiff = ''
+          selectedReviewDiffTruncated = false
+        }
         itemDetailOpen = true
         runDetailOpen = false
         showListChromeForDetail('item')
         selectedPr = pr.number
+        if (targetChanged) {
+          selectedReviewHead = null
+          selectedReviewFiles = []
+          selectedReviewNextPage = null
+          selectedReviewPage = 1
+          selectedReviewDiff = ''
+          selectedReviewDiffTruncated = false
+          document.getElementById('pr-line-comment-form').reset()
+          document.getElementById('pr-review-form').reset()
+          document.getElementById('pr-merge-form').reset()
+        }
         selectedIssue = null
         selectedRun = null
         detailUrl = pr.url
@@ -1777,7 +2345,133 @@
         renderItemDescription(body)
         document.getElementById('item-detail-copy').hidden = true
         document.getElementById('item-detail-work').hidden = true
+        document.getElementById('issue-actions').hidden = true
+        document.getElementById('pr-review-actions').hidden = pr.state !== 'open'
+        view.dataset.itemKey = 'pr:' + pr.number
+        if (sameTarget) {
+          if (headChanged) {
+            renderPrReviewCache()
+            setStatus('Pull request head changed. Load the current diff again before reviewing.')
+          }
+          renderPendingConfirmation()
+          return
+        }
+        renderPrReviewCache()
+        if (headChanged) setStatus('Pull request head changed. Load the current diff again before reviewing.')
         resetDetailScroll()
+      }
+
+      function renderPrReviewCache() {
+        var filesRoot = document.getElementById('pr-files')
+        filesRoot.innerHTML = ''
+        if (!selectedReviewHead) {
+          document.getElementById('pr-review-head').textContent = 'Load the current diff before submitting a review or merge.'
+          document.getElementById('pr-diff').hidden = true
+          return
+        }
+        document.getElementById('pr-review-head').textContent = 'Reviewed commit ' + shortSha(selectedReviewHead) + '. Comments and merge are tied to this commit.'
+        selectedReviewFiles.forEach(function (file) { appendPullRequestFile(filesRoot, file, selectedReviewHead, selectedReviewPage) })
+        if (selectedReviewNextPage != null) {
+          var more = document.createElement('button')
+          more.type = 'button'
+          more.textContent = 'Load more changed files'
+          more.addEventListener('click', function () { loadMorePullRequestFiles(more, selectedReviewNextPage, selectedReviewHead) })
+          filesRoot.appendChild(more)
+        }
+        var fileSelect = document.getElementById('pr-comment-file')
+        var selectedPath = fileSelect.value
+        fileSelect.innerHTML = ''
+        selectedReviewFiles.forEach(function (file) {
+          var option = document.createElement('option')
+          option.value = file.filename
+          option.textContent = file.filename + (file.patchOmitted ? ' · patch omitted' : '')
+          fileSelect.appendChild(option)
+        })
+        if (selectedPath) fileSelect.value = selectedPath
+        var diff = document.getElementById('pr-diff')
+        diff.textContent = selectedReviewDiff + (selectedReviewDiffTruncated ? '\n\n[Diff shortened for the panel.]' : '')
+        diff.hidden = !selectedReviewDiff
+        persistUiState()
+      }
+
+      function loadPrReviewContext() {
+        if (selectedPr == null) return Promise.reject(new Error('Select a pull request first.'))
+        setStatus('Loading current pull request changes…')
+        return panelOperation('collaboration', 'getPullRequestReviewContext', { number: selectedPr, page: 1, perPage: 30 })
+          .then(function (context) {
+            if (selectedPr == null) return
+            selectedReviewHead = context.headSha
+            selectedReviewFiles = context.files || []
+            selectedReviewNextPage = context.nextPage
+            selectedReviewPage = context.page || 1
+            selectedReviewDiff = ''
+            selectedReviewDiffTruncated = false
+            renderPrReviewCache()
+            panelOperation('collaboration', 'getPullRequestDiff', { number: selectedPr, expectedHeadSha: context.headSha })
+              .then(function (result) {
+                if (selectedPr !== null && result.headSha === selectedReviewHead && result.diff) {
+                  selectedReviewDiff = result.diff
+                  selectedReviewDiffTruncated = !!result.truncated
+                  renderPrReviewCache()
+                }
+              }).catch(function (error) { setStatus(String(error.message || error), true) })
+            persistUiState()
+            setStatus('Loaded ' + (context.files || []).length + ' changed files for ' + shortSha(context.headSha) + '.')
+            return context
+          }).catch(function (error) {
+            setStatus(String(error.message || error), true)
+            throw error
+          })
+      }
+
+      function appendPullRequestFile(root, file, headSha, page) {
+        var details = document.createElement('details')
+        details.className = 'detail-section'
+        var summary = document.createElement('summary')
+        summary.textContent = file.filename + ' · +' + file.additions + ' −' + file.deletions + (file.patchOmitted ? ' · patch omitted' : '')
+        details.appendChild(summary)
+        if (file.patch) {
+          var patch = document.createElement('pre')
+          patch.textContent = file.patch
+          details.appendChild(patch)
+        } else {
+          var loadPatch = document.createElement('button')
+          loadPatch.type = 'button'
+          loadPatch.textContent = 'Load file patch'
+          loadPatch.addEventListener('click', function () {
+            loadPatch.disabled = true
+            panelOperation('collaboration', 'getPullRequestFilePatch', { number: selectedPr, path: file.filename, expectedHeadSha: headSha, page: page })
+              .then(function (result) {
+                if (result.headSha !== selectedReviewHead) throw new Error('Pull request head changed. Reload the review context before commenting.')
+                var patch = document.createElement('pre')
+                patch.textContent = result.patch || result.omittedReason || 'GitHub did not provide a patch for this file.'
+                var index = selectedReviewFiles.findIndex(function (row) { return row.filename === file.filename })
+                if (index >= 0) selectedReviewFiles[index] = Object.assign({}, selectedReviewFiles[index], { patch: result.patch || '', patchOmitted: !result.patch })
+                persistUiState()
+                details.replaceChildren(summary, patch)
+              }).catch(function (error) { setStatus(String(error.message || error), true); loadPatch.disabled = false })
+          })
+          details.appendChild(loadPatch)
+        }
+        root.appendChild(details)
+      }
+
+      function loadMorePullRequestFiles(button, page, headSha) {
+        button.disabled = true
+        panelOperation('collaboration', 'listPullRequestFiles', { number: selectedPr, page: page, perPage: 30, expectedHeadSha: headSha })
+          .then(function (result) {
+            if (result.headSha !== selectedReviewHead) throw new Error('Pull request head changed. Reload the review context.')
+            selectedReviewFiles = selectedReviewFiles.concat(result.files || [])
+            selectedReviewNextPage = result.nextPage
+            selectedReviewPage = result.page
+            persistUiState()
+            renderPrReviewCache()
+          }).catch(function (error) { setStatus(String(error.message || error), true); button.disabled = false })
+      }
+
+      function loadIssueEditContext() {
+        if (selectedIssue == null) return Promise.reject(new Error('Select an issue first.'))
+        return panelOperation('collaboration', 'getIssueEditContext', { number: selectedIssue })
       }
 
       function formatWhen(iso) {
@@ -1818,6 +2512,9 @@
       }
 
       function enterRunDetail(run, skipListToggle) {
+        var runView = document.getElementById('run-detail-view')
+        var sameRenderedRun = runView.dataset.runId === String(run.id)
+        if (!sameRenderedRun) discardConfirmationForTargetChange(['run-confirm'])
         runDetailOpen = true
         itemDetailOpen = false
         showListChromeForDetail('run')
@@ -1845,6 +2542,13 @@
           metaRow('Updated', formatWhen(run.updatedAt)) +
           metaRow('Run ID', String(run.id)) +
           (run.workflowId != null ? metaRow('Workflow ID', String(run.workflowId)) : '')
+        if (sameRenderedRun) {
+          renderPendingConfirmation()
+          return
+        }
+        runView.dataset.runId = String(run.id)
+        var runSearchState = runSearchById[String(run.id)]
+        document.getElementById('run-log-query').value = runSearchState ? runSearchState.query : ''
         var jobs = (bootstrap.jobsByRunId && bootstrap.jobsByRunId[String(run.id)]) || []
         var jobsRoot = document.getElementById('run-detail-jobs')
         var summaryEl = document.getElementById('run-detail-jobs-summary')
@@ -1903,7 +2607,90 @@
               jobsRoot.appendChild(details)
             })
         }
+        renderRunSearch(run.id)
+        renderRunArtifacts(run.id)
+        persistUiState()
         resetDetailScroll()
+      }
+
+      function renderRunSearch(runId) {
+        var state = runSearchById[String(runId)]
+        var output = document.getElementById('run-log-results')
+        if (!state) { output.hidden = true; output.textContent = ''; return }
+        document.getElementById('run-log-query').value = state.query || ''
+        output.hidden = false
+        output.textContent = state.error || (state.result && state.result.length
+          ? state.result.map(function (match) { return match.file + ':' + match.line + ': ' + match.text }).join('\n')
+          : 'No matches found.')
+      }
+
+      function renderRunArtifacts(runId) {
+        var root = document.getElementById('run-artifacts')
+        var cache = runArtifactsById[String(runId)]
+        if (!cache) {
+          root.innerHTML = '<p class="muted">Loading artifacts…</p>'
+          panelOperation('actions', 'listArtifacts', { runId: runId, page: 1, perPage: 100 }).then(function (page) {
+            if (selectedRun !== runId) return
+            runArtifactsById[String(runId)] = { items: page.items || [], nextPage: page.nextPage, saved: null }
+            persistUiState()
+            renderRunArtifacts(runId)
+          }).catch(function (error) {
+            if (selectedRun === runId) root.textContent = 'Could not load artifacts: ' + String(error.message || error)
+          })
+          return
+        }
+        root.innerHTML = '<h4>Artifacts</h4>'
+        if (!cache.items.length) {
+          var empty = document.createElement('p')
+          empty.className = 'muted'
+          empty.textContent = 'No artifacts for this run.'
+          root.appendChild(empty)
+        }
+        cache.items.forEach(function (artifact) {
+          var row = document.createElement('div')
+          var label = document.createElement('span')
+          label.textContent = artifact.name + (artifact.expired ? ' · expired' : '')
+          row.appendChild(label)
+          if (!artifact.expired) {
+            var feedback = document.createElement('p')
+            feedback.className = 'muted'
+            var saved = cache.saved && cache.saved.id === artifact.id ? cache.saved : null
+            if (saved) feedback.textContent = 'Saved ' + saved.name + ' to ' + saved.path
+            if (saved) row.appendChild(feedback)
+            var download = document.createElement('button')
+            download.type = 'button'
+            download.textContent = 'Download ' + artifact.name
+            download.disabled = !!saved
+            download.addEventListener('click', function () {
+              download.disabled = true
+              runAction('downloadArtifact', { runId: runId, artifactId: artifact.id }).then(function (result) {
+                cache.saved = { id: artifact.id, name: result.name, path: result.path }
+                feedback.textContent = 'Saved ' + result.name + ' to ' + result.path
+                if (!feedback.parentNode) row.appendChild(feedback)
+                download.disabled = true
+                setStatus('Saved ' + result.name + ' to ' + result.path)
+                persistUiState()
+              }).catch(function (error) { setStatus(String(error.message || error), true); download.disabled = false })
+            })
+            row.appendChild(download)
+          }
+          root.appendChild(row)
+        })
+        if (cache.nextPage != null) {
+          var more = document.createElement('button')
+          more.type = 'button'
+          more.textContent = 'Load more artifacts'
+          more.addEventListener('click', function () {
+            more.disabled = true
+            panelOperation('actions', 'listArtifacts', { runId: runId, page: cache.nextPage, perPage: 100 }).then(function (page) {
+              cache.items = cache.items.concat(page.items || [])
+              cache.nextPage = page.nextPage
+              persistUiState()
+              renderRunArtifacts(runId)
+            }).catch(function (error) { setStatus(String(error.message || error), true); more.disabled = false })
+          })
+          root.appendChild(more)
+        }
       }
 
       function stepStatusLabel(step) {
@@ -2021,10 +2808,139 @@
         copyGithubUrl(detailUrl)
       })
       document.getElementById('run-detail-checks').addEventListener('click', notifyChecksHelp)
+      document.getElementById('run-log-search').addEventListener('click', function (event) {
+        if (selectedRun == null) return
+        var runId = selectedRun
+        var query = document.getElementById('run-log-query').value.trim()
+        if (!query) { setStatus('Enter text to search for.', true); return }
+        var button = event.currentTarget
+        button.disabled = true
+        var output = document.getElementById('run-log-results')
+        output.hidden = false
+        output.textContent = 'Searching logs…'
+        panelOperation('actions', 'searchLogs', { runId: runId, query: query })
+          .then(function (result) {
+            runSearchById[String(runId)] = { query: query, result: result.matches || [] }
+            if (selectedRun === runId) renderRunSearch(runId)
+            persistUiState()
+          }).catch(function (error) {
+            runSearchById[String(runId)] = { query: query, error: String(error.message || error) }
+            if (selectedRun === runId) output.textContent = runSearchById[String(runId)].error
+            persistUiState()
+          })
+          .finally(function () { button.disabled = false })
+      })
+      ;['failed', 'all'].forEach(function (which) {
+        document.getElementById('run-rerun-' + which).addEventListener('click', function (event) {
+          if (selectedRun == null) return
+          startMutation('actions', 'rerun', { runId: selectedRun, failedOnly: which === 'failed' },
+            'Rerun ' + (which === 'failed' ? 'failed jobs' : 'all jobs') + ' for run #' + selectedRun + '?', 'run-confirm', 'Rerun requested.')
+        })
+      })
+      document.getElementById('run-cancel').addEventListener('click', function (event) {
+        if (selectedRun == null) return
+        startMutation('actions', 'cancel', { runId: selectedRun }, 'Cancel workflow run #' + selectedRun + '?', 'run-confirm', 'Cancellation requested.')
+      })
+      document.getElementById('pr-load-files').addEventListener('click', function (event) {
+        var button = event.currentTarget
+        button.disabled = true
+        loadPrReviewContext().catch(function () {}).finally(function () { button.disabled = false })
+      })
+      document.getElementById('pr-line-comment-form').addEventListener('submit', function (event) {
+        event.preventDefault()
+        if (selectedPr == null || !selectedReviewHead) { setStatus('Load the current diff before commenting.', true); return }
+        var path = document.getElementById('pr-comment-file').value
+        var line = Number(document.getElementById('pr-comment-line').value)
+        var body = document.getElementById('pr-comment-body').value.trim()
+        var side = document.getElementById('pr-comment-side').value
+        if (!path || !Number.isInteger(line) || line < 1 || !body) { setStatus('Choose a file, enter a valid line number, and write a comment.', true); return }
+        startMutation('collaboration', 'createPullRequestReviewComment', {
+          number: selectedPr, commitSha: selectedReviewHead, path: path, line: line, side: side, body: body
+        }, 'Post a review comment on ' + path + ':' + line + ' at ' + shortSha(selectedReviewHead) + '?', 'pr-confirm', 'Review comment posted.')
+      })
+      ;[['approve', 'APPROVE'], ['request-changes', 'REQUEST_CHANGES']].forEach(function (entry) {
+        document.getElementById('pr-' + entry[0]).addEventListener('click', function (event) {
+          if (selectedPr == null || !selectedReviewHead) { setStatus('Load the current diff before submitting a review.', true); return }
+          var body = document.getElementById('pr-review-body').value.trim()
+          if (entry[1] === 'REQUEST_CHANGES' && !body) { setStatus('Add a review note explaining the requested changes.', true); return }
+          startMutation('collaboration', 'submitPullRequestReview', {
+            number: selectedPr, commitSha: selectedReviewHead, event: entry[1], body: body
+          }, (entry[1] === 'APPROVE' ? 'Approve' : 'Request changes on') + ' PR #' + selectedPr + ' at ' + shortSha(selectedReviewHead) + '?', 'pr-confirm', 'Review submitted.')
+        })
+      })
+      document.getElementById('pr-merge').addEventListener('click', function (event) {
+        if (selectedPr == null || !selectedReviewHead) { setStatus('Load the current diff before merging.', true); return }
+        var method = document.getElementById('pr-merge-method').value
+        startMutation('collaboration', 'mergePullRequest', { number: selectedPr, expectedHeadSha: selectedReviewHead, mergeMethod: method },
+          'Merge PR #' + selectedPr + ' with ' + method + ' at ' + shortSha(selectedReviewHead) + '?', 'pr-confirm', 'Pull request merged.')
+      })
+      document.getElementById('workflow-load').addEventListener('click', function () {
+        dispatchFormOpen = !dispatchFormOpen
+        persistUiState()
+        renderActiveList()
+      })
+      document.getElementById('issue-create').addEventListener('click', function () {
+        issueCreateOpen = !issueCreateOpen
+        document.getElementById('issue-create-form').hidden = !issueCreateOpen
+        document.getElementById('issue-create').textContent = issueCreateOpen ? 'Cancel issue form' : 'Create issue'
+        if (issueCreateOpen) document.getElementById('issue-create-title').focus()
+        persistUiState()
+      })
+      document.getElementById('issue-create-form').addEventListener('submit', function (event) {
+        event.preventDefault()
+        var title = document.getElementById('issue-create-title').value.trim()
+        var body = document.getElementById('issue-create-body').value
+        if (!title) { setStatus('Enter an issue title.', true); return }
+        startMutation('collaboration', 'createIssue', { title: title, body: body },
+          'Create an issue in ' + bootstrap.repo.fullName + '?', 'issue-create-confirm', 'Issue created.')
+      })
+      document.getElementById('issue-reply-form').addEventListener('submit', function (event) {
+        event.preventDefault()
+        if (selectedIssue == null) return
+        var body = document.getElementById('issue-reply-body').value.trim()
+        if (!body) { setStatus('Write a reply before continuing.', true); return }
+        startMutation('collaboration', 'commentOnIssue', { number: selectedIssue, body: body },
+          'Post a reply to issue #' + selectedIssue + '?', 'issue-confirm', 'Reply posted.')
+      })
+      document.getElementById('issue-assign-form').addEventListener('submit', function (event) {
+        event.preventDefault()
+        if (selectedIssue == null) return
+        if (!issueEditContext) { setStatus('Loading the current issue settings…'); return }
+        var assignees = document.getElementById('issue-assignees').value.split(',').map(function (item) { return item.trim() }).filter(Boolean)
+        startMutation('collaboration', 'assignIssue', { number: selectedIssue, originalAssignees: issueEditContext.assignees, assignees: assignees },
+          'Update assignees on issue #' + selectedIssue + '?', 'issue-confirm', 'Assignees updated.')
+      })
+      document.getElementById('issue-labels-form').addEventListener('submit', function (event) {
+        event.preventDefault()
+        if (selectedIssue == null) return
+        if (!issueEditContext) { setStatus('Loading the current issue settings…'); return }
+        var labels = document.getElementById('issue-label-values').value.split(',').map(function (item) { return item.trim() }).filter(Boolean)
+        startMutation('collaboration', 'setIssueLabels', { number: selectedIssue, originalLabels: issueEditContext.labels, labels: labels },
+          'Update labels on issue #' + selectedIssue + '?', 'issue-confirm', 'Labels updated.')
+      })
+      document.getElementById('issue-close').addEventListener('click', function (event) {
+        if (selectedIssue == null) return
+        startMutation('collaboration', 'closeIssue', { number: selectedIssue, stateReason: document.getElementById('issue-close-reason').value },
+          'Close issue #' + selectedIssue + '?', 'issue-confirm', 'Issue closed.')
+      })
 
       document.getElementById('filter').addEventListener('input', function () {
         saveUiState()
         renderActiveList()
+      })
+
+      document.addEventListener('input', function (event) {
+        var field = event.target
+        if (!field || !field.matches || !field.matches('[data-preserve]')) return
+        if (pendingPanelAction && pendingPanelAction.phase === 'confirming') {
+          cancelPendingAction()
+          setStatus('Form changed. Review the updated values before continuing.')
+        }
+        persistUiState()
+      })
+      document.addEventListener('change', function (event) {
+        var field = event.target
+        if (field && field.matches && field.matches('[data-preserve]')) persistUiState()
       })
 
       async function requestWorker(name) {
@@ -2097,9 +3013,45 @@
       })
 
       var uiState = loadUiState()
+      if (!uiState || uiState.version !== 2) uiState = {}
       if (typeof uiState.filter === 'string') document.getElementById('filter').value = uiState.filter
+      if (uiState.targetKey && bootstrap && bootstrap.repo && getTargetKey(bootstrap) !== uiState.targetKey) resetUiStateForTarget()
+      if (uiState && uiState.formValues) {
+        document.querySelectorAll('[data-preserve]').forEach(restorePreservedField)
+      }
+      dispatchFormOpen = !!(uiState && uiState.dispatchOpen)
+      issueCreateOpen = !!(uiState && uiState.issueCreateOpen)
+      issueEditContext = uiState && uiState.issueEditContext || null
+      selectedIssue = uiState && uiState.selectedIssue != null ? uiState.selectedIssue : null
+      selectedPr = uiState && uiState.selectedPr != null ? uiState.selectedPr : null
+      selectedRun = uiState && uiState.selectedRun != null ? uiState.selectedRun : null
+      runArtifactsById = uiState && uiState.runArtifacts || {}
+      runSearchById = uiState && uiState.runSearch || {}
+      if (uiState && uiState.review) {
+        selectedReviewHead = uiState.review.headSha || null
+        selectedReviewFiles = uiState.review.files || []
+        selectedReviewNextPage = uiState.review.nextPage == null ? null : uiState.review.nextPage
+        selectedReviewPage = uiState.review.page || 1
+        selectedReviewDiff = uiState.review.diff || ''
+        selectedReviewDiffTruncated = !!uiState.review.diffTruncated
+      }
+      pendingPanelAction = uiState && uiState.pendingAction || null
+      var initialDetailKind = uiState && uiState.detailKind
       setTab(uiState.tab === 'prs' || uiState.tab === 'issues' ? uiState.tab : 'actions')
+      if (initialDetailKind === 'run' && selectedRun != null) runDetailOpen = true
+      if ((initialDetailKind === 'pr' && selectedPr != null) || (initialDetailKind === 'issue' && selectedIssue != null)) itemDetailOpen = true
+      if (issueCreateOpen) {
+        document.getElementById('issue-create-form').hidden = activeTab !== 'issues'
+        document.getElementById('issue-create').textContent = 'Cancel issue form'
+      }
       renderAfterWorkspace()
+      if (pendingPanelAction && ((pendingPanelAction.phase === 'confirming' && pendingPanelAction.confirmToken) || pendingPanelAction.phase === 'preparing')) {
+        // A worker confirmation token is short-lived; ask the user to prepare again after a panel reload.
+        pendingPanelAction.phase = 'expired'
+        pendingPanelAction.confirmToken = null
+        pendingPanelAction.message = 'This confirmation expired when the panel refreshed. Review the action and prepare it again.'
+      }
+      if (pendingPanelAction) renderPendingConfirmation()
       requestWorker('wake')
       setInterval(function () { if (!document.hidden) requestWorker('wake') }, 60000)
       document.addEventListener('visibilitychange', function () {
@@ -2113,9 +3065,8 @@
         try {
           var previous = workspaceCtx
           await loadWorkspaceCtx()
-          var changed = (!previous !== !workspaceCtx) || (previous && workspaceCtx &&
-            (previous.repoPath !== workspaceCtx.repoPath || previous.branch !== workspaceCtx.branch ||
-             previous.displayName !== workspaceCtx.displayName))
+          var changed = !!previous && (!workspaceCtx || previous.repoPath !== workspaceCtx.repoPath ||
+            previous.branch !== workspaceCtx.branch || previous.displayName !== workspaceCtx.displayName)
           if (changed) {
             exitFullDetail(true)
             hideCopyBox()

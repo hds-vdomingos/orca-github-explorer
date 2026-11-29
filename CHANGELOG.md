@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.8.0 · 2026-11-29
+
+- Run workflows with branch-specific inputs, rerun failed jobs, cancel runs, search logs and download artifacts.
+- Inspect pull request diffs, comment on changed lines, submit reviews and merge against the reviewed commit.
+- Create issues, reply, update labels and assignees, and close issues. The compact Actions toolbar keeps the run list in view.
+
 ## 0.7.16 · 2026-11-28
 
 - On workspace switches, the visible sidebar checks focus every 400 ms and reads the matching local snapshot while the worker refreshes. Switching also closes the previous repository’s detail view.
