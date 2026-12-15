@@ -164,13 +164,23 @@ export class GitHubService {
             ? await this.listAllIssueComments(ref, commentsCap)
             : { comments: [], truncated: false };
         const summary = mapIssueSummary(issue, ref);
+        let relations = null;
+        try {
+            const query = `query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){issue(number:$number){issueType{name} parent{number title url state} subIssues(first:50){totalCount nodes{number title url state}} blockedBy(first:50){totalCount nodes{number title url state}}}}}`;
+            const url = this.apiBase === 'https://api.github.com' ? `${this.apiBase}/graphql` : this.apiBase.replace(/\/v3$/, '') + '/graphql';
+            const response = await this.request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables: { owner: ref.owner, repo: ref.repo, number: ref.number } }) });
+            const result = await response.json();
+            if (result.errors || !result.data?.repository?.issue) throw new Error('Issue relationships unavailable');
+            relations = result.data.repository.issue;
+        } catch { /* Older servers or insufficient access may not expose relationships. */ }
         return {
             ...summary,
             body: issue.body ?? '',
             assignees: issue.assignees.map((a) => a.login),
             milestone: issue.milestone?.title ?? null,
             comments,
-            commentsTruncated: truncated
+            commentsTruncated: truncated,
+            relations
         };
     }
     async listAllIssueComments(ref, cap) {

@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.8.1 · 2026-12-15
+
+- Request merges through GitHub’s asynchronous API, including merge queues and stacked pull requests. The confirmation explains that a stack may include other pull requests.
+- Include issue type, parent, sub-issues and blockers in issue context when available, and link to inline review threads on GitHub.
+
 ## 0.8.0 · 2026-11-29
 
 - Run workflows with branch-specific inputs, rerun failed jobs, cancel runs, search logs and download artifacts.

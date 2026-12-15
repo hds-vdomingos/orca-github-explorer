@@ -17,6 +17,15 @@ export function buildIssueContextMarkdown(issue, ref, options) {
         lines.push(`- Assignees: ${issue.assignees.join(', ')}`);
     if (issue.milestone)
         lines.push(`- Milestone: ${issue.milestone}`);
+    if (issue.relations) {
+        const rel = issue.relations;
+        if (rel.issueType?.name) lines.push(`- Type: ${rel.issueType.name}`);
+        if (rel.parent) lines.push(`- Parent: [${rel.parent.title}](${rel.parent.url}) (${rel.parent.state})`);
+        for (const [label, group] of [['Sub-issues', rel.subIssues], ['Blocked by', rel.blockedBy]]) {
+            for (const item of group.nodes) lines.push(`- ${label}: [${item.title}](${item.url}) (${item.state})`);
+            if (group.totalCount > group.nodes.length) lines.push(`- ${label}: showing ${group.nodes.length} of ${group.totalCount}; see GitHub for the rest`);
+        }
+    } else if (issue.relations === null) lines.push('- Issue relationships unavailable; check GitHub for parent issues and blockers.');
     lines.push('');
     lines.push('## Description');
     lines.push('');

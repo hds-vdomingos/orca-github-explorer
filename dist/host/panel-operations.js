@@ -104,7 +104,7 @@ function createConfirmation(operation, params, fingerprint) {
         expiresAt,
         operation,
         target: confirmationTarget(operation, params),
-        message: `Confirm ${operationLabel(operation)} for ${confirmationTarget(operation, params)}.`
+        message: operation === 'mergePullRequest' ? `Confirm merge request for ${confirmationTarget(operation, params)}. This may merge other open pull requests below it in a stack or add it to a merge queue.` : `Confirm ${operationLabel(operation)} for ${confirmationTarget(operation, params)}.`
     };
 }
 function pruneConfirmations() {

@@ -721,6 +721,7 @@
         </div>
         <section id="pr-review-actions" class="detail-section" hidden>
           <h3>Review changes</h3>
+          <p>Review inline conversations and unresolved threads on GitHub. <button id="pr-open-threads" type="button">Copy files link</button>.</p>
           <p id="pr-review-head" class="muted"></p>
           <div class="actions">
             <button id="pr-load-files" type="button">Load changed files</button>
@@ -1186,7 +1187,10 @@
             if (completedHost) completedHost.innerHTML = ''
             pendingPanelAction = null
             persistUiState()
-            setStatus(pending.successText || 'Completed.')
+            if (pending.operation === 'mergePullRequest') {
+              var mergeStatus = result && result.status
+              setStatus(mergeStatus === 'merged' ? 'Pull request merged.' : mergeStatus === 'enqueued' ? 'Pull request added to the merge queue.' : 'Merge requested; check GitHub for the result.')
+            } else setStatus(pending.successText || 'Completed.')
             if (pending.operation === 'createIssue') {
               issueCreateOpen = false
               document.getElementById('issue-create-form').reset()
@@ -2264,6 +2268,9 @@
           metaRow('Author', issue.authorLogin || 'unknown') +
           metaRow('Updated', formatWhen(issue.updatedAt)) +
           metaRow('Labels', (issue.labels || []).join(', ') || 'None')
+        var issueContext = bootstrap.contextByNumber && bootstrap.contextByNumber[String(issue.number)]
+        var relationLines = (issueContext || '').split('\n').filter(function (line) { return /^- (Type: |Parent: |Sub-issues: |Blocked by: |Issue relationships unavailable)/.test(line) })
+        if (relationLines.length) meta.innerHTML += metaRow('Relationships', relationLines.map(function (line) { return line.replace(/^- /, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') }).join(' · '))
         var body =
           (bootstrap.issueBodyByNumber && bootstrap.issueBodyByNumber[String(issue.number)]) || ''
         renderItemDescription(body)
@@ -2867,6 +2874,9 @@
             number: selectedPr, commitSha: selectedReviewHead, event: entry[1], body: body
           }, (entry[1] === 'APPROVE' ? 'Approve' : 'Request changes on') + ' PR #' + selectedPr + ' at ' + shortSha(selectedReviewHead) + '?', 'pr-confirm', 'Review submitted.')
         })
+      })
+      document.getElementById('pr-open-threads').addEventListener('click', function () {
+        if (detailUrl) copyGithubUrl(detailUrl + '/files')
       })
       document.getElementById('pr-merge').addEventListener('click', function (event) {
         if (selectedPr == null || !selectedReviewHead) { setStatus('Load the current diff before merging.', true); return }

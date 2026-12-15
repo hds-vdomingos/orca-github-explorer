@@ -78,7 +78,8 @@ export async function handleCollaborationOperation(context, operation, params) {
             const payload = { sha: expectedHeadSha };
             if (params.mergeMethod !== undefined)
                 payload.merge_method = oneOf(params.mergeMethod, 'mergeMethod', ['merge', 'squash', 'rebase']);
-            return api.json(`/pulls/${number}/merge`, 'PUT', payload);
+            payload.merge_action = 'default';
+            return api.json(`/pulls/${number}/merge-async`, 'PUT', payload);
         }
         case 'createIssue': {
             const payload = { title: nonEmpty(params.title, 'title') };

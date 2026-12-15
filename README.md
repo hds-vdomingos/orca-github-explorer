@@ -9,12 +9,14 @@ Run GitHub Actions, review and merge pull requests, and manage issues from the O
 | Tab | What you can see and do |
 | --- | --- |
 | Actions | Dispatch workflows with branch-specific inputs, browse older runs, rerun or cancel runs, search run logs, and download artifacts. |
-| PRs | Read changed files, comment on diff lines, approve or request changes, and merge with a head-commit check. |
+| PRs | Read changed files, comment on diff lines, approve or request changes, and request a merge with a head-commit check, including merge queues and stacked pull requests. |
 | Issues | Create issues, reply, change assignees and labels, or close an issue. **Work on issue** prepares a worktree command for you to review and run. |
 
 The sidebar follows the focused worktree. A folder workspace can display its single registered child Git checkout. If the folder contains multiple registered checkouts, focus the one you want to inspect. Writes are restricted to github.com and the repository displayed in the panel; PR comments, reviews, and merges are pinned to the loaded PR head commit.
 
 The worker keeps local snapshots for the three most recently refreshed repositories. Returning to a repository can show its last snapshot while the worker checks GitHub for changes. On a first visit, lists appear before issue discussions and workflow jobs finish loading.
+
+Issue context includes type, parent, sub-issues and blockers when GitHub makes them available. Merge requests can include open downstack pull requests; check GitHub for pending results.
 
 The worker requests up to 100 entries per list. Detailed job information and issue context are prefetched for a subset. The panel trims detail to fit Orca’s storage limit. Use the GitHub link for the full record.
 
