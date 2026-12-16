@@ -2,7 +2,9 @@
 
 Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.
 
-![Actions tab with illustrative workflow runs](media/actions.png)
+![Overview showing illustrative CI history, PR review decisions and attention items](media/overview.png)
+
+*Screenshots show illustrative data.*
 
 ## What you can do
 
@@ -25,7 +27,7 @@ The worker requests up to 100 entries per list. Detailed job information and iss
 
 ![Issue detail with copy context and worktree actions, using illustrative data](media/issue.png)
 
-[Inspect a failed CI job](media/run-detail.png) · [Explore a pull request](media/pr-detail.png)
+[See recent Actions](media/actions.png) · [Inspect a failed CI job](media/run-detail.png) · [Explore a pull request](media/pr-detail.png)
 
 ## Install and use
 

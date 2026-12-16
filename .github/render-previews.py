@@ -20,7 +20,9 @@ dataset['workflowRuns'] = [dict(id=80-i,workflowId=1,runNumber=80-i,name='Verify
 pr = dict(number=37, title='Preserve the selected issue after refresh', headBranch='fix/issue-selection',
           state='open', draft=False, authorLogin='demo-contributor', updatedAt=dataset['generatedAt'],
           url='https://example.invalid/pull/37')
-dataset['pullRequests'] = [pr]
+pr.update(headRepository='hds-vdomingos/orca-github-explorer', headSha='407da8b', status=dict(merge='BLOCKED',review='REVIEW_REQUIRED',checks='PENDING',requested=True,requestsPartial=False,unresolved=1,threadsPartial=False,queue=None))
+dataset.update(viewer='demo-reviewer', defaultBranch='main', dashboardAt=dataset['generatedAt'])
+dataset['pullRequests'] = [pr, dict(number=36,title='Improve workflow summaries',headBranch='feature/workflows',headRepository='hds-vdomingos/orca-github-explorer',headSha='911fb53',state='open',draft=False,authorLogin='demo-contributor',updatedAt=dataset['generatedAt'],url='https://example.invalid/pull/36',status=dict(merge='CLEAN',review='APPROVED',checks='SUCCESS',requested=False,requestsPartial=False,unresolved=0,threadsPartial=False,queue=None))]
 dataset['prBodyByNumber']['37'] = '## Summary\nKeep the issue detail open when a new snapshot arrives.\n\n## Verification\nSelect an issue, refresh the panel, and confirm the selection is preserved.'
 dataset['jobsByRunId']['80'] = [
     dict(name='Windows · launcher tests', conclusion='failure', steps=[
@@ -30,8 +32,9 @@ dataset['jobsByRunId']['80'] = [
                           message='Expected the workspace path to retain its spaces.')]),
     dict(name='Ubuntu · package checks', conclusion='success')]
 views = {
-     'dispatch': ("document.getElementById('workflow-load').click();", "document.querySelector('#dispatch-inputs select') !== null"),
-    'actions': ('', "document.querySelectorAll('#panel-actions li').length === 6"),
+    'overview': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
+     'dispatch': ("setTab('actions');document.getElementById('workflow-load').click();", "document.querySelector('#dispatch-inputs select') !== null"),
+    'actions': ("setTab('actions');", "document.querySelectorAll('#panel-actions li').length === 6"),
     'issue': ("setTab('issues');enterIssueDetail(bootstrap.issues[0]);document.getElementById('issue-actions').scrollIntoView();",
               "!document.getElementById('item-detail-copy').hidden && !document.getElementById('item-detail-work').hidden"),
     'run-detail': ("enterRunDetail(bootstrap.workflowRuns[0]);requestAnimationFrame(() => document.querySelector('#run-detail-view .detail-scroll').scrollTop = 290);",
@@ -47,6 +50,7 @@ out=repo/'media'
 out.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     for slug,headline,body in [
+        ('overview','See what needs attention.','Scan recent CI, review decisions and the work waiting for you in one compact view.'),
         ('dispatch','Run a workflow.','Choose the branch and inputs for a manual run, then review the dispatch.'),
         ('actions','Follow your CI runs.','The Actions tab follows your focused worktree. Scan recent runs across branches and open one for job details.'),
         ('issue','Reply and assign.','Reply from the sidebar, change assignees or labels, or close the issue with a reason.'),

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "github-explorer",
   "name": "GitHub Explorer",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.",
   "engines": {
     "orca": ">=1.4.246"
@@ -76,14 +76,14 @@
   },
   "license": "MIT",
   "cover": {
-    "path": "media/actions.png",
-    "alt": "GitHub Explorer Actions tab with the Run workflow button and recent CI results."
+    "path": "media/overview.png",
+    "alt": "GitHub Explorer Overview with illustrative CI history, review decisions and items needing attention."
   },
   "screenshots": [
     {
-      "path": "media/actions.png",
-      "alt": "Actions sidebar with the workflow button and CI results across branches.",
-      "caption": "Check CI for the focused worktree."
+      "path": "media/overview.png",
+      "alt": "Overview showing illustrative recent CI results and pull request review decisions.",
+      "caption": "See CI and review status at a glance."
     },
     {
       "path": "media/dispatch.png",

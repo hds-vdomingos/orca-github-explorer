@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.8.4 · 2026-12-16
+
+- Updated the README and marketplace previews to show the Overview dashboard and current interface.
+
 ## 0.8.3 · 2026-12-16
 
 - Added a clickable recent CI history and a visual breakdown of pull request review decisions to the overview.
