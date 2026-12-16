@@ -51,3 +51,17 @@ test('dashboard query errors do not look like an empty dashboard', async () => {
   const gh = new GitHubService({ token: 'test', fetchImpl: async () => new Response(JSON.stringify({ errors: [{ message: 'denied' }] })) })
   await assert.rejects(gh.getDashboardStatus({ owner: 'o', repo: 'r' }), /unavailable/)
 })
+
+test('dashboard visual categories preserve unknown and failed states', () => {
+  const panel = readFileSync('panel.html', 'utf8')
+  const run = panel.match(/function runVisualStatus\(label\) \{([\s\S]*?)\n      \}/)[1]
+  const review = panel.match(/function reviewVisualStatus\(decision\) \{([\s\S]*?)\n      \}/)[1]
+  const runBucket = new Function('label', run)
+  const reviewBucket = new Function('decision', review)
+  assert.equal(runBucket('timed_out'), 'failure')
+  assert.equal(runBucket('cancelled'), 'other')
+  assert.equal(runBucket('running'), 'running')
+  assert.equal(reviewBucket('APPROVED'), 'approved')
+  assert.equal(reviewBucket(null), 'unknown')
+  assert.equal(reviewBucket('REVIEW_REQUIRED'), 'required')
+})

@@ -8,7 +8,7 @@ Run GitHub Actions, review and merge pull requests, and manage issues from the O
 
 | Tab | What you can see and do |
 | --- | --- |
-| Overview | See direct review requests, assigned issues, your branch PR and the latest default-branch workflow. |
+| Overview | See recent CI results and PR review breakdowns alongside direct review requests, assigned issues, your branch PR and the latest default-branch workflow. |
 | Actions | Dispatch workflows with branch-specific inputs, browse older runs, rerun or cancel runs, search run logs, and download artifacts. |
 | PRs | Read changed files, comment on diff lines, approve or request changes, and request a merge with a head-commit check, including merge queues and stacked pull requests. |
 | Issues | Create issues, reply, change assignees and labels, or close an issue. **Work on issue** prepares a worktree command for you to review and run. |

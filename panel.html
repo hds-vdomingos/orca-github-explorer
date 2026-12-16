@@ -132,6 +132,24 @@
       .dashboard-row .chev { margin-left: auto; }
       .dashboard-empty { padding: 10px; color: var(--muted-foreground, #999); line-height: 1.5; }
       .dashboard-note { margin: 10px 3px; color: var(--muted-foreground, #999); font-size: 11px; line-height: 1.45; }
+      .dashboard-row { transition: background-color 140ms ease-out; }
+      .dashboard-row .chev { transition: transform 140ms ease-out; }
+      .dashboard-row:hover .chev, .dashboard-row:focus-visible .chev { transform: translateX(3px); }
+      .visual-panel { padding: 10px; }
+      .visual-caption { margin: 0 0 8px; color: var(--muted-foreground, #999); font-size: 11px; line-height: 1.4; }
+      .run-strip { display: flex; flex-wrap: wrap; gap: 5px; }
+      .run-strip button { width: 25px; height: 28px; padding: 0; border-radius: 5px; background: transparent; border: 1px solid var(--border, #555); display: grid; place-items: center; transition: background-color 140ms ease-out, border-color 140ms ease-out; }
+      .run-strip button:hover, .run-strip button:focus-visible { background: var(--accent, #333); border-color: var(--foreground, #ddd); }
+      .run-strip button:focus-visible { outline: 2px solid var(--ring, #86a7ff); outline-offset: 2px; }
+      .run-mark { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-foreground, #999); }
+      .run-mark.success { background: #3fb950; } .run-mark.failure { background: #f85149; } .run-mark.running { background: #d29922; }
+      .visual-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 9px; color: var(--muted-foreground, #999); font-size: 11px; line-height: 1.4; }
+      .visual-legend span { display: inline-flex; gap: 5px; align-items: center; }
+      .visual-legend .run-mark { width: 7px; height: 7px; }
+      .visual-legend .review-approved { background: #3fb950; } .visual-legend .review-changes { background: #f85149; } .visual-legend .review-required { background: #d29922; } .visual-legend .review-unknown { background: var(--muted-foreground, #999); }
+      .review-bar { display: flex; height: 7px; overflow: hidden; border-radius: 4px; background: var(--border, #555); }
+      .review-bar span { height: 100%; } .review-approved { background: #3fb950; } .review-changes { background: #f85149; } .review-required { background: #d29922; } .review-unknown { background: var(--muted-foreground, #999); }
+      @media (prefers-reduced-motion: reduce) { .dashboard-row, .dashboard-row .chev, .run-strip button { transition: none; } .dashboard-row:hover .chev, .dashboard-row:focus-visible .chev { transform: none; } }
       .toolbar {
         display: flex;
         gap: 6px;
@@ -1920,6 +1938,13 @@
         return review + ' · checks ' + checks + ' · ' + merge + ' · ' + threads + (st.queue ? ' · queue #' + st.queue.position + ' (' + st.queue.state.toLowerCase().replace(/_/g, ' ') + ')' : '')
       }
 
+      function runVisualStatus(label) {
+        return label === 'success' ? 'success' : ['failure', 'timed_out', 'action_required'].includes(label) ? 'failure' : label === 'running' ? 'running' : 'other'
+      }
+      function reviewVisualStatus(decision) {
+        return decision === 'APPROVED' ? 'approved' : decision === 'CHANGES_REQUESTED' ? 'changes' : decision === 'REVIEW_REQUIRED' ? 'required' : 'unknown'
+      }
+
       function renderOverview() {
         var root = document.getElementById('panel-overview')
         root.innerHTML = ''
@@ -1939,10 +1964,44 @@
         function openIssue(issue) { setTab('issues'); selectedIssue = issue.number; enterIssueDetail(issue) }
         function openRun(run) { setTab('actions'); selectedRun = run.id; enterRunDetail(run) }
         var branch = document.createElement('p'); branch.className = 'dashboard-branch'; branch.textContent = 'Focused branch · ' + (bootstrap.repo.branch || 'unknown'); root.appendChild(branch)
+        var runs = bootstrap.workflowRuns || [], prs = bootstrap.pullRequests || [], issues = bootstrap.issues || []
+        heading('Recent workflow runs')
+        var ci = group(), ciPanel = document.createElement('div'); ciPanel.className = 'visual-panel'; ci.appendChild(ciPanel)
+        var recent = runs.slice(0, 20)
+        if (!recent.length) empty(ciPanel, 'No recent workflow runs in the loaded items.')
+        else {
+          var caption = document.createElement('p'); caption.className = 'visual-caption'; caption.textContent = 'Newest first · select a run to inspect'; ciPanel.appendChild(caption)
+          var strip = document.createElement('div'); strip.className = 'run-strip'; strip.setAttribute('role', 'group'); strip.setAttribute('aria-label', 'Recent workflow runs, newest first')
+          var counts = { success: 0, failure: 0, running: 0, other: 0 }
+          recent.forEach(function (run) {
+            var label = runStatusLabel(run)
+            var bucket = runVisualStatus(label)
+            counts[bucket]++
+            var button = document.createElement('button'); button.type = 'button'; button.setAttribute('aria-label', (run.displayTitle || run.name || 'Workflow') + ', ' + label + ', ' + formatWhen(run.createdAt)); button.title = button.getAttribute('aria-label')
+            var mark = document.createElement('span'); mark.className = 'run-mark ' + bucket; mark.setAttribute('aria-hidden', 'true'); button.appendChild(mark); button.addEventListener('click', function () { openRun(run) }); strip.appendChild(button)
+          })
+          ciPanel.appendChild(strip)
+          var legend = document.createElement('div'); legend.className = 'visual-legend'
+          ;[['success', 'passed'], ['failure', 'failed'], ['running', 'active'], ['other', 'other']].forEach(function (entry) { if (!counts[entry[0]]) return; var item = document.createElement('span'); var dot = document.createElement('i'); dot.className = 'run-mark ' + entry[0]; dot.setAttribute('aria-hidden', 'true'); item.append(dot, document.createTextNode(counts[entry[0]] + ' ' + entry[1])); legend.appendChild(item) }); ciPanel.appendChild(legend)
+        }
+        heading('Pull request reviews')
+        var reviewGroup = group(), reviewPanel = document.createElement('div'); reviewPanel.className = 'visual-panel'; reviewGroup.appendChild(reviewPanel)
+        if (!prs.length) empty(reviewPanel, 'No open pull requests in the loaded items.')
+        else {
+          var reviewCounts = { approved: 0, changes: 0, required: 0, unknown: 0 }
+          prs.forEach(function (pr) { var decision = pr.status && pr.status.review; reviewCounts[reviewVisualStatus(decision)]++ })
+          var reviewCaption = document.createElement('p'); reviewCaption.className = 'visual-caption'; reviewCaption.textContent = prs.length + ' open PRs loaded · GitHub review decision'; reviewPanel.appendChild(reviewCaption)
+          var bar = document.createElement('div'); bar.className = 'review-bar'; bar.setAttribute('aria-hidden', 'true')
+          var reviewLegend = document.createElement('div'); reviewLegend.className = 'visual-legend'
+          ;[['approved', 'approved'], ['changes', 'changes requested'], ['required', 'review required'], ['unknown', 'no decision / unavailable']].forEach(function (entry) {
+            var count = reviewCounts[entry[0]]; if (!count) return
+            var segment = document.createElement('span'); segment.className = 'review-' + entry[0]; segment.style.width = (100 * count / prs.length) + '%'; bar.appendChild(segment)
+            var item = document.createElement('span'); var dot = document.createElement('i'); dot.className = 'run-mark review-' + entry[0]; dot.setAttribute('aria-hidden', 'true'); item.append(dot, document.createTextNode(count + ' ' + entry[1])); reviewLegend.appendChild(item)
+          }); reviewPanel.append(bar, reviewLegend)
+        }
         heading('Needs attention')
         var attention = group(), added = 0
         var login = (bootstrap.viewer || '').toLowerCase()
-        var prs = bootstrap.pullRequests || [], issues = bootstrap.issues || []
         prs.forEach(function (pr) {
           if (!pr.status) return
           if (pr.status.requested) { added++; row(attention, 'Review requested · #' + pr.number, pr.title, function () { openPr(pr) }, 'running') }
@@ -1957,7 +2016,7 @@
         if (branchPr) row(current, '#' + branchPr.number + ' · ' + branchPr.title, prStatusText(branchPr), function () { openPr(branchPr) })
         else empty(current, 'No open PR found in the loaded items for this branch.')
         heading('Repository activity')
-        var activity = group(), runs = bootstrap.workflowRuns || []
+        var activity = group()
         var latestDefault = bootstrap.defaultBranch ? runs.find(function (run) { return run.headBranch === bootstrap.defaultBranch }) : null
         if (latestDefault) row(activity, 'Latest workflow on ' + bootstrap.defaultBranch + ' · ' + runStatusLabel(latestDefault), latestDefault.name + ' · ' + formatWhen(latestDefault.updatedAt), function () { openRun(latestDefault) }, runStatusLabel(latestDefault) === 'failure' ? 'failure' : runStatusLabel(latestDefault) === 'success' ? 'success' : 'running')
         else empty(activity, bootstrap.defaultBranch ? 'No recent workflow run for ' + bootstrap.defaultBranch + ' in the loaded items.' : 'Default branch status unavailable.')
@@ -1965,7 +2024,7 @@
       }
 
       function runStatusLabel(run) {
-        if (run.status === 'in_progress' || run.status === 'queued' || run.status === 'pending') {
+        if (['in_progress', 'queued', 'pending', 'waiting', 'requested'].includes(run.status)) {
           return 'running'
         }
         if (run.conclusion === 'success') return 'success'

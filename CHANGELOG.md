@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.8.3 · 2026-12-16
+
+- Added a clickable recent CI history and a visual breakdown of pull request review decisions to the overview.
+- Added subtle interaction feedback with a reduced-motion alternative.
+
 ## 0.8.2 · 2026-12-16
 
 - Added a compact repository overview for direct review requests, assigned issues, the current branch PR and the latest default-branch workflow.
