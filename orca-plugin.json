@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "github-explorer",
   "name": "GitHub Explorer",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.",
   "engines": {
     "orca": ">=1.4.246"

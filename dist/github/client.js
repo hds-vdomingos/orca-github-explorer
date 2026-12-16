@@ -107,6 +107,14 @@ export class GitHubService {
         }
         return out.slice(0, maxItems);
     }
+    async getDashboardStatus(ref) {
+        const query = `query($owner:String!,$repo:String!){viewer{login} repository(owner:$owner,name:$repo){defaultBranchRef{name} pullRequests(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number headRefOid mergeStateStatus reviewDecision reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}} pageInfo{hasNextPage}} reviewThreads(first:50){nodes{isResolved} pageInfo{hasNextPage}} mergeQueueEntry{position state} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}`;
+        const url = this.apiBase === 'https://api.github.com' ? `${this.apiBase}/graphql` : this.apiBase.replace(/\/v3$/, '') + '/graphql';
+        const response = await this.request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables: { owner: ref.owner, repo: ref.repo } }) });
+        const result = await response.json();
+        if (result.errors || !result.data?.repository || !result.data.viewer?.login) throw new Error('PR status unavailable');
+        return result.data;
+    }
     async getPullRequest(ref) {
         const res = await this.request(`/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/pulls/${ref.number}`);
         const pr = (await res.json());
@@ -349,6 +357,14 @@ function mapWorkflowRun(run) {
         updatedAt: run.updated_at
     };
 }
+export function applyDashboardStatus(pullRequests, dashboard) {
+    const richByNumber = new Map((dashboard?.repository.pullRequests.nodes ?? []).map(pr => [pr.number, pr]));
+    for (const pr of pullRequests) {
+        const rich = richByNumber.get(pr.number);
+        if (!rich || !pr.headSha || rich.headRefOid !== pr.headSha) continue;
+        pr.status = { merge: rich.mergeStateStatus, review: rich.reviewDecision, checks: rich.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null, requested: rich.reviewRequests.nodes.some(node => node.requestedReviewer?.login === dashboard.viewer.login), requestsPartial: rich.reviewRequests.pageInfo.hasNextPage, unresolved: rich.reviewThreads.nodes.filter(thread => !thread.isResolved).length, threadsPartial: rich.reviewThreads.pageInfo.hasNextPage, queue: rich.mergeQueueEntry };
+    }
+}
 function mapPullRequestSummary(pr, repository) {
     return {
         number: pr.number,
@@ -359,6 +375,8 @@ function mapPullRequestSummary(pr, repository) {
         updatedAt: pr.updated_at,
         authorLogin: pr.user?.login ?? null,
         headBranch: pr.head.ref,
+        headRepository: pr.head.repo?.full_name ?? null,
+        headSha: pr.head.sha,
         repository
     };
 }
@@ -378,6 +396,7 @@ function mapIssueSummary(issue, repository) {
         updatedAt: issue.updated_at,
         labels: issue.labels.map((l) => l.name),
         authorLogin: issue.user?.login ?? null,
+        assignees: (issue.assignees ?? []).map((a) => a.login),
         repository: repo
     };
 }

@@ -5,7 +5,7 @@ import { buildIssueContextMarkdown } from '../domain/context-builder.js';
 import { parseIssueRefParams } from '../domain/issue-ref.js';
 import { createRelationshipStore } from '../domain/relationships.js';
 import { conditionalListFetch } from '../github/list-cache.js';
-import { GitHubService, GitHubError } from '../github/client.js';
+import { GitHubService, GitHubError, applyDashboardStatus } from '../github/client.js';
 import { parseGitHubSlugFromRemote } from '../github/remote-slug.js';
 import { resolveActiveRepo, sameRepoPath } from './active-repo.js';
 import { TOKEN_KEY, resolveGitHubToken } from './gh-auth.js';
@@ -363,12 +363,14 @@ export class PluginRuntime {
             }
             const issueBodyByNumber = {};
             const prBodyByNumber = {};
-            const [issues, pullRequests, workflows, workflowRuns] = await Promise.all([
+            const [issues, pullRequests, workflows, workflowRuns, dashboard] = await Promise.all([
                 gh.listRepoIssuesUpTo(active.ref, SYNC_ISSUES_MAX, issueBodyByNumber),
                 gh.listRepoPullRequestsUpTo(active.ref, SYNC_PRS_MAX, prBodyByNumber),
                 gh.listRepoWorkflows(active.ref).catch(() => previous?.workflows ?? []),
-                gh.listWorkflowRunsUpTo(active.ref, SYNC_RUNS_MAX)
+                gh.listWorkflowRunsUpTo(active.ref, SYNC_RUNS_MAX),
+                gh.getDashboardStatus(active.ref).catch(() => null)
             ]);
+            applyDashboardStatus(pullRequests, dashboard);
             const contextByNumber = {};
             const jobsByRunId = {};
             const missingIssues = issues.slice(0, CONTEXT_PREFETCH).filter(issue => {
@@ -388,7 +390,7 @@ export class PluginRuntime {
                 return false;
             });
             const bootstrap = buildPanelBootstrap(source, { ...active, focusScope: scope }, {
-                issues, pullRequests, workflows, workflowRuns, contextByNumber, issueBodyByNumber, prBodyByNumber, jobsByRunId
+                issues, pullRequests, workflows, workflowRuns, contextByNumber, issueBodyByNumber, prBodyByNumber, jobsByRunId, viewer: dashboard?.viewer.login ?? null, defaultBranch: dashboard?.repository.defaultBranchRef?.name ?? null, dashboardAt: dashboard ? new Date().toISOString() : null
             });
             if (missingIssues.length || missingJobs.length) {
                 if (!(await this.focusScopeIsCurrent(scope)))

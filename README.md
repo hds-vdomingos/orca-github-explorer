@@ -8,6 +8,7 @@ Run GitHub Actions, review and merge pull requests, and manage issues from the O
 
 | Tab | What you can see and do |
 | --- | --- |
+| Overview | See direct review requests, assigned issues, your branch PR and the latest default-branch workflow. |
 | Actions | Dispatch workflows with branch-specific inputs, browse older runs, rerun or cancel runs, search run logs, and download artifacts. |
 | PRs | Read changed files, comment on diff lines, approve or request changes, and request a merge with a head-commit check, including merge queues and stacked pull requests. |
 | Issues | Create issues, reply, change assignees and labels, or close an issue. **Work on issue** prepares a worktree command for you to review and run. |
@@ -15,6 +16,8 @@ Run GitHub Actions, review and merge pull requests, and manage issues from the O
 The sidebar follows the focused worktree. A folder workspace can display its single registered child Git checkout. If the folder contains multiple registered checkouts, focus the one you want to inspect. Writes are restricted to github.com and the repository displayed in the panel; PR comments, reviews, and merges are pinned to the loaded PR head commit.
 
 The worker keeps local snapshots for the three most recently refreshed repositories. Returning to a repository can show its last snapshot while the worker checks GitHub for changes. On a first visit, lists appear before issue discussions and workflow jobs finish loading.
+
+The overview is limited to loaded items, and direct review requests do not include team requests. PR status is shown only when GitHub reports it for the same head commit.
 
 Issue context includes type, parent, sub-issues and blockers when GitHub makes them available. Merge requests can include open downstack pull requests; check GitHub for pending results.
 

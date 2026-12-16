@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.8.2 · 2026-12-16
+
+- Added a compact repository overview for direct review requests, assigned issues, the current branch PR and the latest default-branch workflow.
+- PRs now show GitHub’s review, check, merge and queue state, plus unresolved review-thread counts when available.
+
 ## 0.8.1 · 2026-12-15
 
 - Request merges through GitHub’s asynchronous API, including merge queues and stacked pull requests. The confirmation explains that a stack may include other pull requests.

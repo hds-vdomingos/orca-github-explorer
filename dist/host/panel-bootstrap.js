@@ -193,6 +193,9 @@ export function buildPanelBootstrap(authSource, ctx, data) {
             branch: ctx.branch,
             worktreePath: ctx.orcaRepo.path
         },
+        viewer: data.viewer ?? null,
+        defaultBranch: data.defaultBranch ?? null,
+        dashboardAt: data.dashboardAt ?? null,
         issues: data.issues,
         pullRequests: data.pullRequests,
         workflows: data.workflows,

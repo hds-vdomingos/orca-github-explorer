@@ -119,6 +119,19 @@
       .tabs button[aria-selected='true'] {
         background: var(--accent, #333);
       }
+      .dashboard { padding: 3px 1px 14px; }
+      .dashboard-heading { margin: 14px 3px 7px; color: var(--muted-foreground, #999); font-size: 11px; font-weight: 600; }
+      .dashboard-branch { margin: 2px 3px 12px; font-size: 12px; color: var(--muted-foreground, #999); overflow-wrap: anywhere; }
+      .dashboard-group { overflow: hidden; border: 1px solid var(--border, #555); border-radius: 8px; background: var(--secondary, #2a2a2a); }
+      .dashboard-row { display: flex; width: 100%; gap: 9px; align-items: flex-start; text-align: left; padding: 10px; border: 0; border-radius: 0; background: transparent; }
+      .dashboard-row + .dashboard-row { border-top: 1px solid var(--border, #555); }
+      .dashboard-row:hover { background: var(--accent, #333); }
+      .dashboard-row:focus-visible { outline: 2px solid var(--ring, #86a7ff); outline-offset: -2px; }
+      .dashboard-row .row-title { display: block; white-space: normal; overflow-wrap: anywhere; }
+      .dashboard-row .row-meta { display: block; margin-top: 3px; white-space: normal; }
+      .dashboard-row .chev { margin-left: auto; }
+      .dashboard-empty { padding: 10px; color: var(--muted-foreground, #999); line-height: 1.5; }
+      .dashboard-note { margin: 10px 3px; color: var(--muted-foreground, #999); font-size: 11px; line-height: 1.45; }
       .toolbar {
         display: flex;
         gap: 6px;
@@ -632,7 +645,8 @@
     <div id="list-chrome">
     <div class="list-head">
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" id="tab-actions" aria-selected="true">Actions</button>
+        <button type="button" role="tab" id="tab-overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" id="tab-actions" aria-selected="false">Actions</button>
         <button type="button" role="tab" id="tab-prs" aria-selected="false">PRs</button>
         <button type="button" role="tab" id="tab-issues" aria-selected="false">Issues</button>
       </div>
@@ -658,7 +672,8 @@
       </div>
     </div>
     <div class="list-scroll" tabindex="0" aria-label="List">
-      <div id="panel-actions" class="panel-section" role="tabpanel"></div>
+      <div id="panel-overview" class="panel-section dashboard" role="tabpanel" aria-label="Repository overview"></div>
+      <div id="panel-actions" class="panel-section" role="tabpanel" hidden></div>
       <ul id="list-prs" class="panel-section" role="tabpanel" hidden aria-label="Pull requests"></ul>
       <ul id="list-issues" class="panel-section" role="tabpanel" hidden aria-label="Issues"></ul>
     </div>
@@ -780,7 +795,7 @@
     <script>
       'use strict'
       var bootstrap = null
-      var activeTab = 'actions'
+      var activeTab = 'overview'
       var selectedIssue = null
       var selectedPr = null
       var selectedRun = null
@@ -1342,10 +1357,12 @@
       function setTab(tab) {
         activeTab = tab
         exitFullDetail(false)
-        ;['actions', 'prs', 'issues'].forEach(function (name) {
+        ;['overview', 'actions', 'prs', 'issues'].forEach(function (name) {
           var selected = name === tab
           document.getElementById('tab-' + name).setAttribute('aria-selected', selected ? 'true' : 'false')
         })
+        document.getElementById('filter').hidden = tab === 'overview'
+        document.getElementById('panel-overview').hidden = tab !== 'overview'
         document.getElementById('workflow-load').hidden = tab !== 'actions'
         document.getElementById('panel-actions').hidden = tab !== 'actions'
         document.getElementById('list-prs').hidden = tab !== 'prs'
@@ -1887,9 +1904,64 @@
 
       function renderActiveList() {
         if (!bootstrap || !bootstrap.repo) return
+        if (activeTab === 'overview') renderOverview()
         if (activeTab === 'actions') renderActions(bootstrap.workflows, bootstrap.workflowRuns)
         if (activeTab === 'prs') renderPrs(bootstrap.pullRequests)
         if (activeTab === 'issues') renderIssues(bootstrap.issues)
+      }
+
+      function prStatusText(pr) {
+        if (!pr.status) return 'PR status unavailable'
+        var st = pr.status
+        var review = st.review ? st.review.toLowerCase().replace(/_/g, ' ') : 'no review decision'
+        var checks = st.checks ? st.checks.toLowerCase() : 'no check status'
+        var merge = st.merge ? st.merge.toLowerCase().replace(/_/g, ' ') : 'unknown'
+        var threads = (st.threadsPartial ? 'at least ' : '') + st.unresolved + ' unresolved'
+        return review + ' · checks ' + checks + ' · ' + merge + ' · ' + threads + (st.queue ? ' · queue #' + st.queue.position + ' (' + st.queue.state.toLowerCase().replace(/_/g, ' ') + ')' : '')
+      }
+
+      function renderOverview() {
+        var root = document.getElementById('panel-overview')
+        root.innerHTML = ''
+        function heading(text) { var h = document.createElement('h2'); h.className = 'dashboard-heading'; h.textContent = text; root.appendChild(h) }
+        function group() { var el = document.createElement('div'); el.className = 'dashboard-group'; root.appendChild(el); return el }
+        function empty(parent, text) { var el = document.createElement('div'); el.className = 'dashboard-empty'; el.textContent = text; parent.appendChild(el) }
+        function row(parent, title, detail, action, tone) {
+          var button = document.createElement('button'); button.type = 'button'; button.className = 'dashboard-row'
+          var dot = document.createElement('span'); dot.className = 'status-dot ' + (tone || ''); dot.setAttribute('aria-hidden', 'true')
+          var content = document.createElement('span'); content.style.minWidth = '0'
+          var name = document.createElement('span'); name.className = 'row-title'; name.textContent = title
+          var meta = document.createElement('span'); meta.className = 'row-meta'; meta.textContent = detail
+          var arrow = document.createElement('span'); arrow.className = 'chev'; arrow.textContent = '›'; arrow.setAttribute('aria-hidden', 'true')
+          content.append(name, meta); button.append(dot, content, arrow); button.addEventListener('click', action); parent.appendChild(button)
+        }
+        function openPr(pr) { setTab('prs'); selectedPr = pr.number; enterPrDetail(pr) }
+        function openIssue(issue) { setTab('issues'); selectedIssue = issue.number; enterIssueDetail(issue) }
+        function openRun(run) { setTab('actions'); selectedRun = run.id; enterRunDetail(run) }
+        var branch = document.createElement('p'); branch.className = 'dashboard-branch'; branch.textContent = 'Focused branch · ' + (bootstrap.repo.branch || 'unknown'); root.appendChild(branch)
+        heading('Needs attention')
+        var attention = group(), added = 0
+        var login = (bootstrap.viewer || '').toLowerCase()
+        var prs = bootstrap.pullRequests || [], issues = bootstrap.issues || []
+        prs.forEach(function (pr) {
+          if (!pr.status) return
+          if (pr.status.requested) { added++; row(attention, 'Review requested · #' + pr.number, pr.title, function () { openPr(pr) }, 'running') }
+          if (login && (pr.authorLogin || '').toLowerCase() === login && ['FAILURE', 'ERROR'].includes(pr.status.checks)) { added++; row(attention, 'Checks failing · #' + pr.number, pr.title, function () { openPr(pr) }, 'failure') }
+        })
+        issues.filter(function (issue) { return login && (issue.assignees || []).some(function (a) { return a.toLowerCase() === login }) }).forEach(function (issue) { added++; row(attention, 'Assigned to you · #' + issue.number, issue.title, function () { openIssue(issue) }) })
+        var attentionIncomplete = !bootstrap.viewer || prs.some(function (pr) { return !pr.status || pr.status.requestsPartial })
+        if (!added && !attentionIncomplete) empty(attention, 'No direct review requests or assigned issues found in the loaded items.')
+        if (attentionIncomplete) empty(attention, 'Attention status is unavailable or incomplete. Check the PR and issue lists.')
+        heading('Current branch')
+        var current = group(), branchPr = prs.find(function (pr) { return pr.headBranch === bootstrap.repo.branch && pr.headRepository && pr.headRepository.toLowerCase() === bootstrap.repo.fullName.toLowerCase() })
+        if (branchPr) row(current, '#' + branchPr.number + ' · ' + branchPr.title, prStatusText(branchPr), function () { openPr(branchPr) })
+        else empty(current, 'No open PR found in the loaded items for this branch.')
+        heading('Repository activity')
+        var activity = group(), runs = bootstrap.workflowRuns || []
+        var latestDefault = bootstrap.defaultBranch ? runs.find(function (run) { return run.headBranch === bootstrap.defaultBranch }) : null
+        if (latestDefault) row(activity, 'Latest workflow on ' + bootstrap.defaultBranch + ' · ' + runStatusLabel(latestDefault), latestDefault.name + ' · ' + formatWhen(latestDefault.updatedAt), function () { openRun(latestDefault) }, runStatusLabel(latestDefault) === 'failure' ? 'failure' : runStatusLabel(latestDefault) === 'success' ? 'success' : 'running')
+        else empty(activity, bootstrap.defaultBranch ? 'No recent workflow run for ' + bootstrap.defaultBranch + ' in the loaded items.' : 'Default branch status unavailable.')
+        var note = document.createElement('p'); note.className = 'dashboard-note'; note.textContent = 'Up to 100 open PRs, issues and recent runs. Team review requests are not included; other status can be incomplete. PR status updated ' + (bootstrap.dashboardAt ? formatWhen(bootstrap.dashboardAt) : 'time unavailable') + '.'; root.appendChild(note)
       }
 
       function runStatusLabel(run) {
@@ -2164,7 +2236,7 @@
             branchPillHtml(pr.headBranch) +
             '<span class="row-meta">' +
             escapeHtml(pr.authorLogin || 'unknown') +
-            '</span></div>'
+            '</span></div><div class="row-meta">' + escapeHtml(prStatusText(pr)) + '</div>'
           li.addEventListener('click', function () {
             selectedPr = pr.number
             selectedRun = null
@@ -2347,7 +2419,8 @@
           metaRow('State', pr.state + (pr.draft ? ' (draft)' : '')) +
           metaRow('Branch', pr.headBranch) +
           metaRow('Author', pr.authorLogin || 'unknown') +
-          metaRow('Updated', formatWhen(pr.updatedAt))
+          metaRow('Updated', formatWhen(pr.updatedAt)) +
+          metaRow('GitHub status', prStatusText(pr))
         var body = (bootstrap.prBodyByNumber && bootstrap.prBodyByNumber[String(pr.number)]) || ''
         renderItemDescription(body)
         document.getElementById('item-detail-copy').hidden = true
@@ -2760,6 +2833,7 @@
         )
       }
 
+      document.getElementById('tab-overview').addEventListener('click', function () { setTab('overview') })
       document.getElementById('tab-actions').addEventListener('click', function () {
         setTab('actions')
       })
@@ -3047,7 +3121,7 @@
       }
       pendingPanelAction = uiState && uiState.pendingAction || null
       var initialDetailKind = uiState && uiState.detailKind
-      setTab(uiState.tab === 'prs' || uiState.tab === 'issues' ? uiState.tab : 'actions')
+      setTab(['overview', 'actions', 'prs', 'issues'].includes(uiState.tab) ? uiState.tab : 'overview')
       if (initialDetailKind === 'run' && selectedRun != null) runDetailOpen = true
       if ((initialDetailKind === 'pr' && selectedPr != null) || (initialDetailKind === 'issue' && selectedIssue != null)) itemDetailOpen = true
       if (issueCreateOpen) {

@@ -36,3 +36,18 @@ test('panel script parses and warns before stacked merges', () => {
   const operations = readFileSync('dist/host/panel-operations.js', 'utf8')
   assert.match(operations, /may merge other open pull requests below it in a stack/)
 })
+
+test('PR status is attached only to the same head commit', async () => {
+  const { applyDashboardStatus } = await import('../dist/github/client.js')
+  const prs = [{ number: 1, headSha: 'same' }, { number: 2, headSha: 'old' }, { number: 3 }]
+  const rich = (number, headRefOid) => ({ number, headRefOid, mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED', reviewRequests: { nodes: [{ requestedReviewer: { login: 'me' } }], pageInfo: { hasNextPage: false } }, reviewThreads: { nodes: [{ isResolved: false }], pageInfo: { hasNextPage: true } }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, mergeQueueEntry: null })
+  applyDashboardStatus(prs, { viewer: { login: 'me' }, repository: { pullRequests: { nodes: [rich(1, 'same'), rich(2, 'new')] } } })
+  assert.deepEqual({ checks: prs[0].status.checks, requested: prs[0].status.requested, unresolved: prs[0].status.unresolved, partial: prs[0].status.threadsPartial }, { checks: 'FAILURE', requested: true, unresolved: 1, partial: true })
+  assert.equal(prs[1].status, undefined)
+  assert.equal(prs[2].status, undefined)
+})
+
+test('dashboard query errors do not look like an empty dashboard', async () => {
+  const gh = new GitHubService({ token: 'test', fetchImpl: async () => new Response(JSON.stringify({ errors: [{ message: 'denied' }] })) })
+  await assert.rejects(gh.getDashboardStatus({ owner: 'o', repo: 'r' }), /unavailable/)
+})
