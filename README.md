@@ -2,7 +2,7 @@
 
 Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.
 
-![Overview showing illustrative CI history, PR review decisions and attention items](media/overview.png)
+![Two illustrative narrow sidebar views showing CI history and pull request status](media/overview.png)
 
 *Screenshots show illustrative data.*
 

@@ -32,12 +32,14 @@ dataset['jobsByRunId']['80'] = [
                           message='Expected the workspace path to retain its spaces.')]),
     dict(name='Ubuntu · package checks', conclusion='success')]
 views = {
+    'cover': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
+    'prs': ("setTab('prs');", "document.querySelectorAll('#list-prs li').length === 2"),
     'overview': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
      'dispatch': ("setTab('actions');document.getElementById('workflow-load').click();", "document.querySelector('#dispatch-inputs select') !== null"),
     'actions': ("setTab('actions');", "document.querySelectorAll('#panel-actions li').length === 6"),
     'issue': ("setTab('issues');enterIssueDetail(bootstrap.issues[0]);document.getElementById('issue-actions').scrollIntoView();",
               "!document.getElementById('item-detail-copy').hidden && !document.getElementById('item-detail-work').hidden"),
-    'run-detail': ("enterRunDetail(bootstrap.workflowRuns[0]);requestAnimationFrame(() => document.querySelector('#run-detail-view .detail-scroll').scrollTop = 290);",
+    'run-detail': ("enterRunDetail(bootstrap.workflowRuns[0]);requestAnimationFrame(() => document.querySelector('#run-detail-view .detail-scroll').scrollTop = 220);",
                    "document.querySelector('.job-annotations').textContent.includes('launcher.test.ts:42')"),
     'pr-detail': ("setTab('prs');enterPrDetail(bootstrap.pullRequests[0]);await loadPrReviewContext();await new Promise(r=>setTimeout(r,10));document.getElementById('pr-review-actions').scrollIntoView();",
                   "document.querySelector('#pr-files').textContent.includes('panel.html')"),
@@ -50,7 +52,8 @@ out=repo/'media'
 out.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     for slug,headline,body in [
-        ('overview','See what needs attention.','Scan recent CI, review decisions and the work waiting for you in one compact view.'),
+        ('cover','See what needs attention.','Scan recent CI, review decisions and the work waiting for you in one compact view.'),
+        ('overview','See the whole workflow.','Scan recent CI, review decisions and the work waiting for you in one compact view.'),
         ('dispatch','Run a workflow.','Choose the branch and inputs for a manual run, then review the dispatch.'),
         ('actions','Follow your CI runs.','The Actions tab follows your focused worktree. Scan recent runs across branches and open one for job details.'),
         ('issue','Reply and assign.','Reply from the sidebar, change assignees or labels, or close the issue with a reason.'),
@@ -58,23 +61,34 @@ with tempfile.TemporaryDirectory() as tmp:
         ('pr-detail','Review the change in context.','Inspect changed files and comment on a line. Reviews and merges use the commit you inspected.')]:
         if sys.argv[1:] and slug not in sys.argv[1:]:
             continue
-        state=panel.replace('</body>',"""<script>
-          window.addEventListener('load', () => setTimeout(async () => {
-            %s
-            await new Promise(r => setTimeout(r, 50)); const ready = %s;
-            parent.document.documentElement.dataset.preview = ready ? 'ready' : 'failed';
-          }, 100))
-        </script></body>""" % views[slug])
         from html import escape
+        def state_for(view, total):
+            action, ready_check = views[view]
+            return panel.replace('</body>', """<script>
+              window.addEventListener('load', () => setTimeout(async () => {
+                %s
+                await new Promise(r => setTimeout(r, 50)); const ready = %s;
+                parent.__previewFailed = parent.__previewFailed || !ready;
+                parent.__previewCount++;
+                if (parent.__previewCount === %d) parent.document.documentElement.dataset.preview = parent.__previewFailed ? 'failed' : 'ready';
+              }, 100))
+            </script></body>""" % (action, ready_check, total))
+        if slug == 'overview':
+            frames = ''.join(f'<section><iframe title="{label}" srcdoc="{escape(state_for(view, 2), quote=True)}"></iframe></section>' for view, label in [('overview', 'Overview'), ('prs', 'Pull requests')])
+            content = f'<div class="gallery-title"><h1>Overview and pull requests</h1><p>Two sidebar views · illustrative data</p></div><div class="panels">{frames}</div>'
+            layout = """body{display:block;padding:28px 80px}.gallery-title{height:94px}.gallery-title h1{font-size:36px;margin:0 0 8px;letter-spacing:-.4px}.gallery-title p{font-size:18px;margin:0}.panels{display:flex;justify-content:center;gap:40px}section{width:540px;height:842px;padding:13px}iframe{width:320px;height:496px;transform:scale(1.6)}"""
+        else:
+            state = state_for(slug, 1)
+            content = f'<main><header>GitHub Explorer for Orca</header><h1>{headline}</h1><p>{body}</p><small>Panel preview · illustrative data</small></main><section><iframe title="{headline}" srcdoc="{escape(state,quote=True)}"></iframe></section>'
+            layout = """body{display:grid;grid-template-columns:430px 1fr;align-items:center;padding:54px;gap:45px}section{height:843px;padding:13px}iframe{width:600px;height:530px;transform:scale(1.5)}"""
         page=f'''<!doctype html><meta charset="utf-8"><style>
-        *{{box-sizing:border-box}}body{{margin:0;background:#122421;color:#f8f6eb;font-family:Arial,sans-serif;height:1000px;display:grid;grid-template-columns:610px 1fr;align-items:center;padding:54px;gap:50px}}
-        header{{font-size:23px;letter-spacing:.04em;color:#a5d8bb;font-weight:600}}
-        h1{{font-family:Georgia,serif;font-weight:400;letter-spacing:-4px;font-size:89px;line-height:1.01;margin:43px 0 27px}}
-        p{{font-size:28px;line-height:1.45;color:#d1dfd4;max-width:530px}}
-        small{{display:block;margin-top:86px;color:#aac4b6;font-size:17px;letter-spacing:.07em}}
-        section{{height:843px;background:#222728;border:1px solid #59736b;border-radius:13px;padding:13px;overflow:hidden}}
-        iframe{{transform-origin:top left;transform:scale(1.4);width:71.42857%;height:582px;border:0;display:block;background:#202426}}
-        </style><main><header>GitHub Explorer for Orca</header><h1>{headline}</h1><p>{body}</p><small>Panel preview · illustrative data</small></main><section><iframe srcdoc="{escape(state,quote=True)}"></iframe></section>'''
+        *{{box-sizing:border-box}}body{{margin:0;background:#122421;color:#f8f6eb;font-family:Arial,sans-serif;height:1000px}}
+        header{{font-size:21px;color:#a5d8bb;font-weight:600}} h1{{font-family:Georgia,serif;font-weight:400;letter-spacing:-2px;font-size:64px;line-height:1.04;margin:32px 0 22px}}
+        p{{font-size:24px;line-height:1.45;color:#d1dfd4}} small{{display:block;margin-top:64px;color:#aac4b6;font-size:16px}}
+        section{{background:#222728;border:1px solid #59736b;border-radius:13px;overflow:hidden}}
+        iframe{{transform-origin:top left;border:0;display:block;background:#202426}}
+        {layout}
+        </style><script>window.__previewCount=0;window.__previewFailed=false</script>{content}'''
         path=Path(tmp)/f'{slug}.html'
         path.write_text(page)
         chrome=[os.environ.get('CHROME_BIN', 'google-chrome'),'--headless','--no-sandbox','--disable-gpu','--hide-scrollbars','--virtual-time-budget=800','--window-size=1600,1000']

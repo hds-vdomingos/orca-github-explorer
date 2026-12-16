@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.8.5 · 2026-12-16
+
+- Improved marketplace images with a distinct cover, clearer previews and a realistic narrow-sidebar view.
+
 ## 0.8.4 · 2026-12-16
 
 - Updated the README and marketplace previews to show the Overview dashboard and current interface.
