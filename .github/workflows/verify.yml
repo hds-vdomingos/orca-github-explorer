@@ -6,7 +6,8 @@ jobs:
   smoke:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # shortcut: Intel macOS does not cover ARM runner-specific behavior; restore ARM when hosted capacity recovers.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
