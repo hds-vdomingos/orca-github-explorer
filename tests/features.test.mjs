@@ -65,3 +65,37 @@ test('dashboard visual categories preserve unknown and failed states', () => {
   assert.equal(reviewBucket(null), 'unknown')
   assert.equal(reviewBucket('REVIEW_REQUIRED'), 'required')
 })
+
+
+test('GitHub service status is cached, reports incidents, and preserves stale data on failure', async () => {
+  const { githubHealth } = await import('../dist/host/plugin-runtime.js')
+  let calls = 0
+  const fetchStatus = async () => { calls++; return new Response(JSON.stringify({ status: { description: 'Minor outage', indicator: 'minor' }, incidents: [{ name: 'Actions delayed' }] })) }
+  const health = await githubHealth({ owner: 'o', repo: 'r' }, null, fetchStatus)
+  assert.deepEqual(health.incidents, ['Actions delayed'])
+  assert.equal((await githubHealth({ owner: 'o', repo: 'r' }, health, fetchStatus)).description, 'Minor outage')
+  assert.equal(calls, 1)
+  const stale = await githubHealth({ owner: 'o', repo: 'r' }, { ...health, attemptedAt: '2020-01-01' }, async () => { throw new Error('offline') })
+  assert.equal(stale.error, true)
+  assert.equal(stale.checkedAt, health.checkedAt)
+  assert.equal(await githubHealth({ host: 'enterprise.example', owner: 'o', repo: 'r' }, null, fetchStatus), null)
+})
+
+test('dashboard statistics preserve incomplete PR data and compare run periods', () => {
+  const panel = readFileSync('panel.html', 'utf8')
+  const source = panel.match(/function dashboardStats\(runs, prs, issues, viewer, now\) \{[\s\S]*?\n      \}/)[0]
+  const stats = new Function('return ' + source)()
+  const now = Date.parse('2026-12-17T12:00:00Z')
+  const run = (days, conclusion) => ({ status: 'completed', conclusion, createdAt: new Date(now - days * 86400000).toISOString() })
+  const result = stats([run(1, 'success'), run(2, 'failure'), run(3, 'cancelled'), run(8, 'success'), { status: 'queued', createdAt: new Date(now).toISOString() }], [{ status: { requested: true, checks: 'FAILURE' } }, { draft: true }], [{ assignees: ['Me'] }], 'me', now)
+  assert.equal(result.active, 1)
+  assert.equal(result.failed, 1)
+  assert.equal(result.reviewRequests, 1)
+  assert.equal(result.incompleteReviews, true)
+  assert.equal(result.incompleteChecks, true)
+  assert.equal(result.current.rate, 50)
+  assert.equal(result.previous.rate, 100)
+  assert.equal(result.assigned, 1)
+  assert.equal(stats([], [], [], null, now).current.rate, null)
+  assert.equal(stats([], [], [], null, now).assigned, null)
+})

@@ -21,7 +21,9 @@ pr = dict(number=37, title='Preserve the selected issue after refresh', headBran
           state='open', draft=False, authorLogin='demo-contributor', updatedAt=dataset['generatedAt'],
           url='https://example.invalid/pull/37')
 pr.update(headRepository='hds-vdomingos/orca-github-explorer', headSha='407da8b', status=dict(merge='BLOCKED',review='REVIEW_REQUIRED',checks='PENDING',requested=True,requestsPartial=False,unresolved=1,threadsPartial=False,queue=None))
-dataset.update(viewer='demo-reviewer', defaultBranch='main', dashboardAt=dataset['generatedAt'])
+dataset.update(viewer='demo-reviewer', defaultBranch='main', dashboardAt=dataset['generatedAt'], runsAt=dataset['generatedAt'], githubHealth=dict(indicator='none', description='All Systems Operational', checkedAt=dataset['generatedAt'], incidents=[]))
+dataset['workflowRuns'][0].update(status='in_progress', conclusion=None)
+dataset['workflowRuns'][1].update(conclusion='failure')
 dataset['pullRequests'] = [pr, dict(number=36,title='Improve workflow summaries',headBranch='feature/workflows',headRepository='hds-vdomingos/orca-github-explorer',headSha='911fb53',state='open',draft=False,authorLogin='demo-contributor',updatedAt=dataset['generatedAt'],url='https://example.invalid/pull/36',status=dict(merge='CLEAN',review='APPROVED',checks='SUCCESS',requested=False,requestsPartial=False,unresolved=0,threadsPartial=False,queue=None))]
 dataset['prBodyByNumber']['37'] = '## Summary\nKeep the issue detail open when a new snapshot arrives.\n\n## Verification\nSelect an issue, refresh the panel, and confirm the selection is preserved.'
 dataset['jobsByRunId']['80'] = [
@@ -33,6 +35,7 @@ dataset['jobsByRunId']['80'] = [
     dict(name='Ubuntu · package checks', conclusion='success')]
 views = {
     'cover': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
+    'insights': ("setTab('overview');document.querySelector('.list-scroll').scrollTop = 320;", "document.querySelector('.insight-row') !== null"),
     'prs': ("setTab('prs');", "document.querySelectorAll('#list-prs li').length === 2"),
     'overview': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
      'dispatch': ("setTab('actions');document.getElementById('workflow-load').click();", "document.querySelector('#dispatch-inputs select') !== null"),
@@ -52,8 +55,9 @@ out=repo/'media'
 out.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     for slug,headline,body in [
-        ('cover','See what needs attention.','Scan recent CI, review decisions and the work waiting for you in one compact view.'),
-        ('overview','See the whole workflow.','Scan recent CI, review decisions and the work waiting for you in one compact view.'),
+        ('cover','See what needs attention.','Follow live Actions, review requests and GitHub service health in your Orca sidebar.'),
+        ('overview','See the whole workflow.','Explore live status and recent delivery insights in your Orca sidebar.'),
+        ('insights','Follow the signals.','Compare recent workflow results and check GitHub service health at a glance.'),
         ('dispatch','Run a workflow.','Choose the branch and inputs for a manual run, then review the dispatch.'),
         ('actions','Follow your CI runs.','The Actions tab follows your focused worktree. Scan recent runs across branches and open one for job details.'),
         ('issue','Reply and assign.','Reply from the sidebar, change assignees or labels, or close the issue with a reason.'),
@@ -75,7 +79,7 @@ with tempfile.TemporaryDirectory() as tmp:
             </script></body>""" % (action, ready_check, total))
         if slug == 'overview':
             frames = ''.join(f'<section><iframe title="{label}" srcdoc="{escape(state_for(view, 2), quote=True)}"></iframe></section>' for view, label in [('overview', 'Overview'), ('prs', 'Pull requests')])
-            content = f'<div class="gallery-title"><h1>Overview and pull requests</h1><p>Two sidebar views · illustrative data</p></div><div class="panels">{frames}</div>'
+            content = f'<div class="gallery-title"><h1>Live overview and pull requests</h1><p>Two sidebar views · illustrative data</p></div><div class="panels">{frames}</div>'
             layout = """body{display:block;padding:28px 80px}.gallery-title{height:94px}.gallery-title h1{font-size:36px;margin:0 0 8px;letter-spacing:-.4px}.gallery-title p{font-size:18px;margin:0}.panels{display:flex;justify-content:center;gap:40px}section{width:540px;height:842px;padding:13px}iframe{width:320px;height:496px;transform:scale(1.6)}"""
         else:
             state = state_for(slug, 1)

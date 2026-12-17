@@ -2,7 +2,7 @@
 
 Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.
 
-![Two illustrative narrow sidebar views showing CI history and pull request status](media/overview.png)
+![Illustrative overview and pull request views in the Orca sidebar](media/overview.png)
 
 *Screenshots show illustrative data.*
 
@@ -10,7 +10,7 @@ Run GitHub Actions, review and merge pull requests, and manage issues from the O
 
 | Tab | What you can see and do |
 | --- | --- |
-| Overview | See recent CI results and PR review breakdowns alongside direct review requests, assigned issues, your branch PR and the latest default-branch workflow. |
+| Overview | See active and failed runs, review requests, PR checks, recent workflow insights and GitHub.com service health. Select an item to inspect it; Back returns to the screen you came from. |
 | Actions | Dispatch workflows with branch-specific inputs, browse older runs, rerun or cancel runs, search run logs, and download artifacts. |
 | PRs | Read changed files, comment on diff lines, approve or request changes, and request a merge with a head-commit check, including merge queues and stacked pull requests. |
 | Issues | Create issues, reply, change assignees and labels, or close an issue. **Work on issue** prepares a worktree command for you to review and run. |
@@ -27,7 +27,7 @@ The worker requests up to 100 entries per list. Detailed job information and iss
 
 ![Issue detail with copy context and worktree actions, using illustrative data](media/issue.png)
 
-[See recent Actions](media/actions.png) · [Inspect a failed CI job](media/run-detail.png) · [Explore a pull request](media/pr-detail.png)
+[Explore recent insights](media/insights.png) · [See recent Actions](media/actions.png) · [Inspect a failed CI job](media/run-detail.png) · [Explore a pull request](media/pr-detail.png)
 
 ## Install and use
 
@@ -51,3 +51,9 @@ If the panel stays on **Loading**, confirm the CLI status checks above, focus a 
 ## License and contact
 
 Maintained by Vitor Domingos (vd@prt.sc). Distributed under the [MIT License](LICENSE). See the [release notes](CHANGELOG.md).
+
+### Live dashboard
+
+The overview highlights active and failed runs, review requests, failing PR checks, and recent run and PR statistics. Insights compare pass rates for the last two seven-day periods and show up to three workflows over 14 days; they use only loaded runs and may be incomplete. The overview also shows GitHub.com service health and active incidents, active workflow runs and completed job counts, and PR review and check status. GitHub Enterprise hosts show service health as unavailable. Select a run or PR to inspect its details.
+
+While the panel is visible, the worker refreshes Actions and PR status about every 8 seconds when workflows are active and every 30 seconds otherwise. Select a run, pull request or issue to open its details; Back returns to the previous overview or list, even after the panel reloads. It slows down when the panel is hidden or a refresh fails. Issues refresh on the longer full-sync cycle. Times in the dashboard show the last successful Actions and PR updates; a failed refresh retains and labels the last known data. GitHub.com service health is checked at most once per minute. Updates are polling-based, not instantaneous.

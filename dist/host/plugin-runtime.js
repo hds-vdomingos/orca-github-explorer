@@ -27,6 +27,20 @@ const SYNC_RUNS_MAX = 100;
 const SYNC_ISSUES_MAX = 100;
 const SYNC_PRS_MAX = 100;
 const RUNS_WITH_JOBS = 8;
+const ACTIVE_RUNS = new Set(['in_progress', 'queued', 'pending', 'waiting', 'requested']);
+export async function githubHealth(ref, previous, fetchImpl = fetch) {
+    if (ref.host && ref.host.toLowerCase() !== 'github.com') return null;
+    if (previous?.attemptedAt && Date.now() - Date.parse(previous.attemptedAt) < 60_000) return previous;
+    try {
+        const response = await fetchImpl('https://www.githubstatus.com/api/v2/summary.json', { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) throw new Error('Status service unavailable');
+        const data = await response.json();
+        if (typeof data.status?.description !== 'string' || typeof data.status?.indicator !== 'string') throw new Error('Invalid status response');
+        return { description: data.status.description, indicator: data.status.indicator, incidents: (data.incidents ?? []).slice(0, 3).map(incident => String(incident.name)), checkedAt: new Date().toISOString(), attemptedAt: new Date().toISOString(), error: false };
+    } catch {
+        return { ...(previous ?? {}), attemptedAt: new Date().toISOString(), error: true };
+    }
+}
 /**
  * Orca remounts the panel iframe on every panel.html change (resetting the user's tab), and workers
  * restart often, so compare against the file on disk rather than in-memory state.
@@ -287,17 +301,38 @@ export class PluginRuntime {
                 return this.syncPanel(worktreeSelector);
             const { token, source } = await resolveGitHubToken(this.secrets);
             const gh = this.syncClient(token);
-            const [workflows, workflowRuns] = await Promise.all([
-                gh.listRepoWorkflows(active.ref).catch(() => existing?.workflows ?? []),
-                gh.listWorkflowRunsUpTo(active.ref, SYNC_RUNS_MAX)
+            const prBodyByNumber = {};
+            const [workflowRuns, prResult, health] = await Promise.all([
+                gh.listWorkflowRunsUpTo(active.ref, SYNC_RUNS_MAX),
+                Promise.all([gh.listRepoPullRequestsUpTo(active.ref, SYNC_PRS_MAX, prBodyByNumber), gh.getDashboardStatus(active.ref)])
+                    .then(([pullRequests, dashboard]) => { applyDashboardStatus(pullRequests, dashboard); return { pullRequests, dashboard, prBodyByNumber }; })
+                    .catch(() => null),
+                githubHealth(active.ref, existing.githubHealth)
             ]);
+            const jobsByRunId = { ...existing.jobsByRunId };
+            await Promise.all(workflowRuns.slice(0, RUNS_WITH_JOBS).filter(run => {
+                const old = existing.workflowRuns.find(row => row.id === run.id);
+                return ACTIVE_RUNS.has(run.status) || !jobsByRunId[run.id] || old?.status !== run.status || old?.updatedAt !== run.updatedAt;
+            }).map(async run => {
+                try { jobsByRunId[run.id] = await gh.listWorkflowRunJobs(active.ref, run.id); }
+                catch { delete jobsByRunId[run.id]; }
+            }));
             const merged = {
                 ...existing,
                 generatedAt: new Date().toISOString(),
                 authSource: source,
                 repo: { ...existing.repo, branch: active.branch },
-                workflows,
-                workflowRuns
+                workflowRuns,
+                jobsByRunId,
+                runsAt: new Date().toISOString(),
+                pullRequests: prResult?.pullRequests ?? existing.pullRequests,
+                prBodyByNumber: prResult?.prBodyByNumber ?? existing.prBodyByNumber,
+                dashboardAt: prResult ? new Date().toISOString() : existing.dashboardAt,
+                prRefreshError: !prResult,
+                viewer: prResult?.dashboard.viewer.login ?? existing.viewer,
+                defaultBranch: prResult?.dashboard.repository.defaultBranchRef?.name ?? existing.defaultBranch,
+                githubHealth: health,
+                syncError: null
             };
             if (!(await this.focusScopeIsCurrent(scope)))
                 return;
@@ -305,6 +340,9 @@ export class PluginRuntime {
         }
         catch (e) {
             console.error('[github-explorer] syncPanelRunsOnly', e);
+            const cached = await this.readCachedBootstrap();
+            if (cached?.repo && await this.focusScopeIsCurrent(cached.focusScope))
+                await this.deliverBootstrap({ ...cached, generatedAt: new Date().toISOString(), syncError: 'GitHub refresh failed. Showing last successful data.' }, cached.focusScope);
         }
     }
     // The panel can locate its snapshot while the previous workspace is still syncing.
@@ -389,9 +427,13 @@ export class PluginRuntime {
                 jobsByRunId[run.id] = jobs;
                 return false;
             });
+            const health = await githubHealth(active.ref, previous?.githubHealth);
             const bootstrap = buildPanelBootstrap(source, { ...active, focusScope: scope }, {
                 issues, pullRequests, workflows, workflowRuns, contextByNumber, issueBodyByNumber, prBodyByNumber, jobsByRunId, viewer: dashboard?.viewer.login ?? null, defaultBranch: dashboard?.repository.defaultBranchRef?.name ?? null, dashboardAt: dashboard ? new Date().toISOString() : null
             });
+            bootstrap.githubHealth = health;
+            bootstrap.runsAt = new Date().toISOString();
+            bootstrap.prRefreshError = !dashboard;
             if (missingIssues.length || missingJobs.length) {
                 if (!(await this.focusScopeIsCurrent(scope)))
                     return;
@@ -429,6 +471,8 @@ export class PluginRuntime {
                 await this.storage.delete(cacheKey);
             if (denied || !cached?.repo || cached.focusScope !== scope)
                 await this.deliverBootstrap({ ...emptyBootstrap(message), focusScope: scope }, scope);
+            else
+                await this.deliverBootstrap({ ...cached, generatedAt: new Date().toISOString(), syncError: 'GitHub refresh failed. Showing last successful data.' }, scope);
         }
     }
     async handleRpc(method, params) {

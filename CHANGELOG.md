@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.8.6 · 2026-12-17
+
+- See GitHub.com service health, active workflow jobs and refreshed PR status in the overview.
+- Scan attention counts and recent run insights, with coverage and unavailable data clearly marked.
+- Return from run, PR and issue details to the screen that opened them, including after a panel reload.
+
 ## 0.8.5 · 2026-12-16
 
 - Improved marketplace images with a distinct cover, clearer previews and a realistic narrow-sidebar view.

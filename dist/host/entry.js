@@ -4,11 +4,13 @@ import { parseWorkspaceHostResult, readWorktreeFromOrca, resolveFocusedWorkspace
 import { createSyncCoordinator } from './sync-coordinator.js';
 const SYNC_ACTIVE_MS = 8_000;
 const SYNC_IDLE_MS = 30_000;
+const SYNC_HIDDEN_MS = 120_000;
 const WORKTREE_POLL_MS = 3_000;
 let syncLoopTimer = null;
 let worktreePollTimer = null;
 let lastWorktreeScope = '';
 let autoSyncTicks = 0;
+let lastPanelWake = Date.now();
 function scheduleAutoSync(runtime, storage, delayMs, log, sync) {
     if (syncLoopTimer)
         clearTimeout(syncLoopTimer);
@@ -29,7 +31,9 @@ async function runAutoSync(runtime, storage, log, sync) {
         else
             await sync.request('runs');
         const stored = await storage.get(PANEL_BOOTSTRAP_STORAGE_KEY);
-        if (isStoredPanelBootstrap(stored) && bootstrapHasActiveWorkflowRuns(stored))
+        if (stored?.syncError || Date.now() - lastPanelWake > 90_000)
+            nextMs = SYNC_HIDDEN_MS;
+        else if (isStoredPanelBootstrap(stored) && bootstrapHasActiveWorkflowRuns(stored))
             nextMs = SYNC_ACTIVE_MS;
     }
     catch (e) {
@@ -124,7 +128,15 @@ export default async function activate(orca) {
         }
         return result;
     });
-    orca.panels.handle('wake', () => ({ ok: true }));
+    orca.panels.handle('wake', () => {
+        const wasHidden = Date.now() - lastPanelWake > 90_000;
+        lastPanelWake = Date.now();
+        if (wasHidden) {
+            void sync.request('runs');
+            scheduleAutoSync(runtime, storage, SYNC_ACTIVE_MS, orca.log.bind(orca), sync);
+        }
+        return { ok: true };
+    });
     orca.panels.handle('refresh', () => {
         requestRefresh();
         return { ok: true };
