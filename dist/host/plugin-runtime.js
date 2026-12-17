@@ -27,6 +27,7 @@ const SYNC_RUNS_MAX = 100;
 const SYNC_ISSUES_MAX = 100;
 const SYNC_PRS_MAX = 100;
 const RUNS_WITH_JOBS = 8;
+const HISTORY_MS = 15 * 60_000;
 const ACTIVE_RUNS = new Set(['in_progress', 'queued', 'pending', 'waiting', 'requested']);
 export async function githubHealth(ref, previous, fetchImpl = fetch) {
     if (ref.host && ref.host.toLowerCase() !== 'github.com') return null;
@@ -401,12 +402,15 @@ export class PluginRuntime {
             }
             const issueBodyByNumber = {};
             const prBodyByNumber = {};
-            const [issues, pullRequests, workflows, workflowRuns, dashboard] = await Promise.all([
+            const previousHistory = previous?.workflowHistory;
+            const historyDue = !previousHistory?.checkedAt || Date.now() - Date.parse(previousHistory.checkedAt) > HISTORY_MS;
+            const [issues, pullRequests, workflows, workflowRuns, dashboard, history] = await Promise.all([
                 gh.listRepoIssuesUpTo(active.ref, SYNC_ISSUES_MAX, issueBodyByNumber),
                 gh.listRepoPullRequestsUpTo(active.ref, SYNC_PRS_MAX, prBodyByNumber),
                 gh.listRepoWorkflows(active.ref).catch(() => previous?.workflows ?? []),
                 gh.listWorkflowRunsUpTo(active.ref, SYNC_RUNS_MAX),
-                gh.getDashboardStatus(active.ref).catch(() => null)
+                gh.getDashboardStatus(active.ref).catch(() => null),
+                historyDue ? gh.getWorkflowHistory(active.ref).catch(() => ({ ...(previousHistory ?? {}), error: true })) : previousHistory
             ]);
             applyDashboardStatus(pullRequests, dashboard);
             const contextByNumber = {};
@@ -431,6 +435,7 @@ export class PluginRuntime {
             const bootstrap = buildPanelBootstrap(source, { ...active, focusScope: scope }, {
                 issues, pullRequests, workflows, workflowRuns, contextByNumber, issueBodyByNumber, prBodyByNumber, jobsByRunId, viewer: dashboard?.viewer.login ?? null, defaultBranch: dashboard?.repository.defaultBranchRef?.name ?? null, dashboardAt: dashboard ? new Date().toISOString() : null
             });
+            bootstrap.workflowHistory = history;
             bootstrap.githubHealth = health;
             bootstrap.runsAt = new Date().toISOString();
             bootstrap.prRefreshError = !dashboard;

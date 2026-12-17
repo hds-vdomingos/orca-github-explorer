@@ -29,6 +29,15 @@ The worker requests up to 100 entries per list. Detailed job information and iss
 
 [Explore recent insights](media/insights.png) · [See recent Actions](media/actions.png) · [Inspect a failed CI job](media/run-detail.png) · [Explore a pull request](media/pr-detail.png)
 
+## Live dashboard
+
+The overview puts active runs and items needing attention first. Empty sections stay hidden; select an item to inspect it. Statistics and charts follow below. The 14-day UTC workflow chart fetches up to 1,000 runs and shows a daily breakdown, with incomplete or failed history labelled. History refreshes approximately every 15 minutes; the chart groups runs by their creation date. Insights compare pass rates for the last two seven-day periods and show up to three workflows over 14 days; they use only loaded runs and may be incomplete. The overview also shows GitHub.com service health and active incidents, active workflow runs and completed job counts, and PR review and check status. GitHub.com service status is shown where available. Select a run or PR to inspect its details.
+
+While the panel is visible, the worker refreshes Actions and PR status about every 8 seconds when workflows are active and every 30 seconds otherwise. Select a run, pull request or issue to open its details; Back returns to the previous overview or list, even after the panel reloads. It slows down when the panel is hidden or a refresh fails. Issues refresh on the longer full-sync cycle. Times in the dashboard show the last successful Actions and PR updates; a failed refresh retains and labels the last known data. GitHub.com service health is checked at most once per minute. Updates are polling-based, not instantaneous.
+
+Select **View detailed insights** to open the insights view, then **Back to overview** to return. In a run detail, a queued job is highlighted until GitHub starts it; job steps update while the detail remains open.
+
+
 ## Install and use
 
 Uses your existing GitHub CLI sign-in and caches repository details in Orca’s private plugin storage.
@@ -51,9 +60,3 @@ If the panel stays on **Loading**, confirm the CLI status checks above, focus a 
 ## License and contact
 
 Maintained by Vitor Domingos (vd@prt.sc). Distributed under the [MIT License](LICENSE). See the [release notes](CHANGELOG.md).
-
-### Live dashboard
-
-The overview highlights active and failed runs, review requests, failing PR checks, and recent run and PR statistics. Insights compare pass rates for the last two seven-day periods and show up to three workflows over 14 days; they use only loaded runs and may be incomplete. The overview also shows GitHub.com service health and active incidents, active workflow runs and completed job counts, and PR review and check status. GitHub Enterprise hosts show service health as unavailable. Select a run or PR to inspect its details.
-
-While the panel is visible, the worker refreshes Actions and PR status about every 8 seconds when workflows are active and every 30 seconds otherwise. Select a run, pull request or issue to open its details; Back returns to the previous overview or list, even after the panel reloads. It slows down when the panel is hidden or a refresh fails. Issues refresh on the longer full-sync cycle. Times in the dashboard show the last successful Actions and PR updates; a failed refresh retains and labels the last known data. GitHub.com service health is checked at most once per minute. Updates are polling-based, not instantaneous.

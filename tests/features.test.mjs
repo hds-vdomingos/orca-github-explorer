@@ -99,3 +99,35 @@ test('dashboard statistics preserve incomplete PR data and compare run periods',
   assert.equal(stats([], [], [], null, now).current.rate, null)
   assert.equal(stats([], [], [], null, now).assigned, null)
 })
+
+test('workflow history groups paginated runs and marks the GitHub 1000-run limit', async () => {
+  const urls = []
+  const fetchImpl = async (url) => {
+    urls.push(url)
+    const page = Number(new URL(url).searchParams.get('page'))
+    const run = (created_at, status, conclusion) => ({ created_at, status, conclusion })
+    const workflow_runs = page === 1
+      ? [run('2026-12-17T10:00:00Z', 'completed', 'success'), run('2026-12-17T11:00:00Z', 'queued', null)]
+      : [run('2026-12-04T00:00:00Z', 'completed', 'failure'), run('2026-12-04T12:00:00Z', 'completed', 'cancelled'), run('2026-12-03T23:59:59Z', 'completed', 'success')]
+    return new Response(JSON.stringify({ total_count: 1001, workflow_runs }), { headers: page === 1 ? { link: '<https://api.github.com/next>; rel="next"' } : {} })
+  }
+  const history = await new GitHubService({ token: 'test', fetchImpl }).getWorkflowHistory({ owner: 'o', repo: 'r' }, Date.parse('2026-12-17T12:00:00Z'))
+  assert.equal(urls.length, 2)
+  assert.equal(new URL(urls[0]).searchParams.get('created'), '>=2026-12-04')
+  assert.deepEqual(history.days[0], { date: '2026-12-04', passed: 0, failed: 1, cancelled: 1, other: 0 })
+  assert.deepEqual(history.days[13], { date: '2026-12-17', passed: 1, failed: 0, cancelled: 0, other: 1 })
+  assert.equal(history.incomplete, true)
+})
+
+test('attention includes only the latest failed run for each workflow', () => {
+  const panel = readFileSync('panel.html', 'utf8')
+  const source = panel.match(/function latestFailedRuns\(runs\) \{[\s\S]*?\n      \}/)[0]
+  const latestFailedRuns = new Function('return ' + source)()
+  const rows = [
+    { workflowId: 1, createdAt: '2026-12-15T00:00:00Z', status: 'completed', conclusion: 'failure' },
+    { workflowId: 1, createdAt: '2026-12-16T00:00:00Z', status: 'completed', conclusion: 'success' },
+    { workflowId: 2, createdAt: '2026-12-17T00:00:00Z', status: 'completed', conclusion: 'timed_out' },
+    { workflowId: 3, createdAt: '2026-12-17T00:00:00Z', status: 'queued', conclusion: null }
+  ]
+  assert.deepEqual(latestFailedRuns(rows), [rows[2]])
+})

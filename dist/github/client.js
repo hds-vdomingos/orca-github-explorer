@@ -66,6 +66,27 @@ export class GitHubService {
         }
         return out.slice(0, maxRuns);
     }
+    async getWorkflowHistory(ref, now = Date.now()) {
+        const today = new Date(now).toISOString().slice(0, 10);
+        const first = new Date(Date.parse(today + 'T00:00:00Z') - 13 * 86400000).toISOString().slice(0, 10);
+        const days = Array.from({ length: 14 }, (_, i) => ({ date: new Date(Date.parse(first + 'T00:00:00Z') + i * 86400000).toISOString().slice(0, 10), passed: 0, failed: 0, cancelled: 0, other: 0 }));
+        let next = true;
+        let total = 0;
+        for (let page = 1; page <= 10 && next; page++) {
+            const res = await this.request(`/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/actions/runs?created=${encodeURIComponent('>=' + first)}&per_page=100&page=${page}`);
+            const body = await res.json();
+            if (!Array.isArray(body.workflow_runs)) throw new Error('Workflow history unavailable');
+            total = body.total_count ?? total;
+            for (const run of body.workflow_runs) {
+                const day = days.find(d => d.date === run.created_at?.slice(0, 10));
+                if (!day) continue;
+                const outcome = run.status !== 'completed' ? 'other' : run.conclusion === 'success' ? 'passed' : ['failure', 'timed_out', 'action_required'].includes(run.conclusion) ? 'failed' : run.conclusion === 'cancelled' ? 'cancelled' : 'other';
+                day[outcome]++;
+            }
+            next = Boolean(parseLinkNext(res.headers.get('link')));
+        }
+        return { days, checkedAt: new Date(now).toISOString(), incomplete: next || total > 1000, error: false };
+    }
     async listWorkflowRunJobs(ref, runId) {
         const res = await this.request(`/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/actions/runs/${runId}/jobs?per_page=100`);
         const body = (await res.json());

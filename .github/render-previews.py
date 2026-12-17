@@ -6,6 +6,7 @@ import sys
 import re
 import subprocess
 import tempfile
+from datetime import date, timedelta
 from pathlib import Path
 
 repo = Path.cwd()
@@ -24,18 +25,20 @@ pr.update(headRepository='hds-vdomingos/orca-github-explorer', headSha='407da8b'
 dataset.update(viewer='demo-reviewer', defaultBranch='main', dashboardAt=dataset['generatedAt'], runsAt=dataset['generatedAt'], githubHealth=dict(indicator='none', description='All Systems Operational', checkedAt=dataset['generatedAt'], incidents=[]))
 dataset['workflowRuns'][0].update(status='in_progress', conclusion=None)
 dataset['workflowRuns'][1].update(conclusion='failure')
+start = date(2026, 11, 15)
+dataset['workflowHistory'] = dict(checkedAt=dataset['generatedAt'], incomplete=False, error=False, days=[dict(date=str(start + timedelta(days=i)), passed=(i * 3) % 8, failed=1 if i in (4, 10) else 0, cancelled=1 if i == 7 else 0, other=1 if i == 13 else 0) for i in range(14)])
 dataset['pullRequests'] = [pr, dict(number=36,title='Improve workflow summaries',headBranch='feature/workflows',headRepository='hds-vdomingos/orca-github-explorer',headSha='911fb53',state='open',draft=False,authorLogin='demo-contributor',updatedAt=dataset['generatedAt'],url='https://example.invalid/pull/36',status=dict(merge='CLEAN',review='APPROVED',checks='SUCCESS',requested=False,requestsPartial=False,unresolved=0,threadsPartial=False,queue=None))]
 dataset['prBodyByNumber']['37'] = '## Summary\nKeep the issue detail open when a new snapshot arrives.\n\n## Verification\nSelect an issue, refresh the panel, and confirm the selection is preserved.'
 dataset['jobsByRunId']['80'] = [
-    dict(name='Windows · launcher tests', conclusion='failure', steps=[
+    dict(name='Windows · launcher tests', status='completed', conclusion='failure', steps=[
         dict(number=1, name='Check out sources', conclusion='success'),
         dict(number=2, name='Resolve the CLI path', conclusion='failure')],
         annotations=[dict(level='failure', path='tests/launcher.test.ts', startLine=42,
                           message='Expected the workspace path to retain its spaces.')]),
-    dict(name='Ubuntu · package checks', conclusion='success')]
+    dict(name='Ubuntu · package checks', status='in_progress', conclusion=None)]
 views = {
     'cover': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
-    'insights': ("setTab('overview');document.querySelector('.list-scroll').scrollTop = 320;", "document.querySelector('.insight-row') !== null"),
+    'insights': ("setTab('overview');document.querySelector('.history-chart').scrollIntoView({block:'start'});", "document.querySelectorAll('.history-column').length === 14"),
     'prs': ("setTab('prs');", "document.querySelectorAll('#list-prs li').length === 2"),
     'overview': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
      'dispatch': ("setTab('actions');document.getElementById('workflow-load').click();", "document.querySelector('#dispatch-inputs select') !== null"),
@@ -57,7 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for slug,headline,body in [
         ('cover','See what needs attention.','Follow live Actions, review requests and GitHub service health in your Orca sidebar.'),
         ('overview','See the whole workflow.','Explore live status and recent delivery insights in your Orca sidebar.'),
-        ('insights','Follow the signals.','Compare recent workflow results and check GitHub service health at a glance.'),
+        ('insights','See the bigger picture.','Explore 14 days of workflow results and open the daily breakdown.'),
         ('dispatch','Run a workflow.','Choose the branch and inputs for a manual run, then review the dispatch.'),
         ('actions','Follow your CI runs.','The Actions tab follows your focused worktree. Scan recent runs across branches and open one for job details.'),
         ('issue','Reply and assign.','Reply from the sidebar, change assignees or labels, or close the issue with a reason.'),

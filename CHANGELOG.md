@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.8.7 · 2026-12-17
+
+- Put active runs and items needing attention first, and hide overview sections without relevant data.
+- Explore a 14-day workflow history chart, daily breakdown and a dedicated insights view.
+- Keep job details current while a run is open, and explain queued jobs and their missing steps.
+- Updated the README and marketplace screenshots for the new overview.
+
 ## 0.8.6 · 2026-12-17
 
 - See GitHub.com service health, active workflow jobs and refreshed PR status in the overview.

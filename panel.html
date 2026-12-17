@@ -145,6 +145,7 @@
       @media (prefers-reduced-motion: reduce) { .run-strip .running { animation: none; } }
       .command-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; overflow: hidden; border: 1px solid var(--border, #555); border-radius: 8px; background: var(--border, #555); }
       .command-summary button { min-width: 0; padding: 10px; border: 0; border-radius: 0; text-align: left; background: var(--secondary, #2a2a2a); transition: background-color 140ms ease-out; }
+      .command-summary button:last-child:nth-child(odd) { grid-column: 1 / -1; }
       .command-summary button:hover { background: var(--accent, #333); }
       .command-summary button:focus-visible { outline: 2px solid var(--ring, #86a7ff); outline-offset: -2px; }
       .command-value { display: block; font-size: 19px; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -154,6 +155,17 @@
       .insight-row span:last-child { text-align: right; }
       .insight-hint { padding: 0 10px 10px; margin: 0; color: var(--muted-foreground, #aaa); font-size: 11px; line-height: 1.5; }
       @media (prefers-reduced-motion: reduce) { .command-summary button { transition: none; } }
+      .history-chart { display: flex; align-items: flex-end; gap: 3px; height: 100px; margin: 12px 0 4px; }
+      .history-column { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+      .history-stack { display: flex; flex-direction: column; width: 100%; min-height: 2px; background: var(--border, #555); overflow: hidden; border-radius: 3px 3px 0 0; }
+      .history-stack span { width: 100%; }
+      .history-passed { background: #3fb950; } .history-failed { background: #f85149; } .history-cancelled { background: #8b949e; } .history-other { background: #d29922; }
+      .visual-legend .history-passed { background: #3fb950; } .visual-legend .history-failed { background: #f85149; } .visual-legend .history-cancelled { background: #8b949e; } .visual-legend .history-other { background: #d29922; }
+      .history-axis { display: flex; justify-content: space-between; color: var(--muted-foreground, #aaa); font-size: 11px; }
+      .history-table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+      .history-table th, .history-table td { text-align: right; padding: 4px 2px; border-bottom: 1px solid var(--border, #555); }
+      .history-table th:first-child { text-align: left; }
+      .history-link { margin-top: 10px; }
       .visual-panel { padding: 10px; }
       .visual-caption { margin: 0 0 8px; color: var(--muted-foreground, #999); font-size: 11px; line-height: 1.4; }
       .run-strip { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -595,6 +607,8 @@
         max-height: none;
         margin-top: 6px;
       }
+      .job-waiting { display: flex; gap: 8px; align-items: flex-start; padding: 9px; margin: 8px 0; border: 1px solid var(--border, #555); border-radius: 6px; line-height: 1.4; }
+      .job-waiting .status-dot { margin-top: 5px; }
       .job-group {
         margin-bottom: 8px;
       }
@@ -833,6 +847,8 @@
       'use strict'
       var bootstrap = null
       var activeTab = 'overview'
+      var insightsOpen = false
+      var insightsReturnScroll = 0
       var selectedIssue = null
       var selectedPr = null
       var selectedRun = null
@@ -1326,6 +1342,8 @@
           version: 2,
           targetKey: getTargetKey(bootstrap) || (uiState && uiState.targetKey) || '',
           tab: activeTab,
+          insightsOpen: insightsOpen,
+          insightsReturnScroll: insightsReturnScroll,
           filter: document.getElementById('filter').value,
           selectedIssue: selectedIssue,
           selectedPr: selectedPr,
@@ -1366,6 +1384,7 @@
 
       function resetUiStateForTarget() {
         uiState = {}
+        insightsOpen = false
         selectedIssue = null
         selectedPr = null
         selectedRun = null
@@ -1392,6 +1411,7 @@
       }
 
       function setTab(tab) {
+        insightsOpen = false
         activeTab = tab
         exitFullDetail(false)
         ;['overview', 'actions', 'prs', 'issues'].forEach(function (name) {
@@ -1986,6 +2006,16 @@
           current: period(0, 7 * 86400000), previous: period(7 * 86400000, 14 * 86400000) }
       }
 
+      function latestFailedRuns(runs) {
+        var seen = new Set()
+        return runs.slice().sort(function (a, b) { return Date.parse(b.createdAt) - Date.parse(a.createdAt) }).filter(function (run) {
+          var key = run.workflowId != null ? String(run.workflowId) : run.name
+          if (seen.has(key)) return false
+          seen.add(key)
+          return run.status === 'completed' && ['failure', 'timed_out', 'action_required'].includes(run.conclusion)
+        })
+      }
+
       function renderOverview() {
         var root = document.getElementById('panel-overview')
         root.innerHTML = ''
@@ -2007,6 +2037,44 @@
         var branch = document.createElement('p'); branch.className = 'dashboard-branch'; branch.textContent = 'Focused branch · ' + (bootstrap.repo.branch || 'unknown'); root.appendChild(branch)
         var runs = bootstrap.workflowRuns || [], prs = bootstrap.pullRequests || [], issues = bootstrap.issues || []
         var stats = dashboardStats(runs, prs, issues, bootstrap.viewer, Date.now())
+        heading('Needs attention')
+        var attention = group(), added = 0
+        var login = (bootstrap.viewer || '').toLowerCase()
+        latestFailedRuns(runs).forEach(function (run) { added++; row(attention, 'Latest run failed · ' + (run.name || 'Workflow'), (run.displayTitle || run.name) + ' · ' + formatWhen(run.updatedAt), function () { openRun(run) }, 'failure') })
+        prs.forEach(function (pr) {
+          if (!pr.status) return
+          if (pr.status.requested) { added++; row(attention, 'Review requested · #' + pr.number, pr.title, function () { openPr(pr) }, 'running') }
+          if (login && (pr.authorLogin || '').toLowerCase() === login && ['FAILURE', 'ERROR'].includes(pr.status.checks)) { added++; row(attention, 'Checks failing · #' + pr.number, pr.title, function () { openPr(pr) }, 'failure') }
+        })
+        issues.filter(function (issue) { return login && (issue.assignees || []).some(function (a) { return a.toLowerCase() === login }) }).forEach(function (issue) { added++; row(attention, 'Assigned to you · #' + issue.number, issue.title, function () { openIssue(issue) }) })
+        var attentionIncomplete = !bootstrap.viewer || prs.some(function (pr) { return !pr.status || pr.status.requestsPartial })
+        if (!added && !attentionIncomplete) { root.removeChild(attention.previousElementSibling); root.removeChild(attention) }
+        if (attentionIncomplete) empty(attention, 'Attention status is unavailable or incomplete. Check the PR and issue lists.')
+        var activeRuns = runs.filter(function (run) { return runStatusLabel(run) === 'running' })
+        if (activeRuns.length) {
+          heading('In progress')
+          var activeGroup = group()
+          activeRuns.slice(0, 8).forEach(function (run) {
+            var jobs = bootstrap.jobsByRunId && bootstrap.jobsByRunId[run.id]
+            var progress = jobs && jobs.length ? jobs.filter(function (job) { return job.status === 'completed' }).length + ' of ' + jobs.length + ' jobs completed' : 'Job progress unavailable'
+            row(activeGroup, run.displayTitle || run.name, run.status.replace(/_/g, ' ') + ' · ' + progress + ' · created ' + formatWhen(run.createdAt), function () { openRun(run) }, 'running')
+          })
+        }
+        var branchPr = prs.find(function (pr) { return pr.headBranch === bootstrap.repo.branch && pr.headRepository && pr.headRepository.toLowerCase() === bootstrap.repo.fullName.toLowerCase() })
+        if (branchPr) { heading('Current branch'); var current = group(); row(current, '#' + branchPr.number + ' · ' + branchPr.title, prStatusText(branchPr), function () { openPr(branchPr) }) }
+        if (bootstrap.githubHealth) {
+        heading('GitHub service')
+        var healthGroup = group(), health = bootstrap.githubHealth
+        var healthRow = document.createElement('div'); healthRow.className = 'live-health'
+        var healthDot = document.createElement('span'); healthDot.className = 'status-dot ' + (!health || health.error ? '' : health.indicator === 'none' ? 'success' : 'failure'); healthDot.setAttribute('aria-hidden', 'true')
+        var healthText = document.createElement('span'), healthTitle = document.createElement('strong'), healthMeta = document.createElement('small')
+        healthTitle.textContent = !health ? 'Service status unavailable for this host' : health.error ? 'GitHub.com status unavailable' : 'GitHub.com · ' + health.description
+        healthMeta.textContent = health && health.checkedAt ? (health.error ? 'Last successful check ' : 'Checked ') + formatWhen(health.checkedAt) : 'No service status received'
+        healthText.append(healthTitle, healthMeta); if (health && !health.error && health.incidents && health.incidents.length) { var incidents = document.createElement('small'); incidents.textContent = 'Active incidents: ' + health.incidents.join(' · '); healthText.appendChild(incidents) } healthRow.append(healthDot, healthText); healthGroup.appendChild(healthRow)
+        }
+        var latestDefault = bootstrap.defaultBranch ? runs.find(function (run) { return run.headBranch === bootstrap.defaultBranch }) : null
+        if (latestDefault) { heading('Repository activity'); var activity = group(); row(activity, 'Latest workflow on ' + bootstrap.defaultBranch + ' · ' + runStatusLabel(latestDefault), latestDefault.name + ' · ' + formatWhen(latestDefault.updatedAt), function () { openRun(latestDefault) }, runStatusLabel(latestDefault) === 'failure' ? 'failure' : runStatusLabel(latestDefault) === 'success' ? 'success' : 'running') }
+        if (stats.active || stats.failed || stats.reviewRequests || stats.failingChecks || (prs.length && (stats.incompleteReviews || stats.incompleteChecks))) {
         heading('At a glance')
         var summary = document.createElement('div'); summary.className = 'command-summary'; root.appendChild(summary)
         function metric(value, label, tab) {
@@ -2015,20 +2083,51 @@
           var caption = document.createElement('span'); caption.className = 'command-label'; caption.textContent = label
           button.append(number, caption); button.addEventListener('click', function () { setTab(tab) }); summary.appendChild(button)
         }
-        metric(String(stats.active), 'Active or queued runs · View Actions', 'actions')
-        metric(String(stats.failed), 'Failed runs in loaded history · View Actions', 'actions')
-        metric((stats.incompleteReviews ? '≥' : '') + stats.reviewRequests, 'Direct reviews requested from you · View PRs', 'prs')
-        metric((stats.incompleteChecks ? '≥' : '') + stats.failingChecks, 'PRs with failing checks · View PRs', 'prs')
-        if (stats.incompleteReviews || stats.incompleteChecks) {
+        if (stats.active) metric(String(stats.active), 'Active or queued runs · View Actions', 'actions')
+        if (stats.failed) metric(String(stats.failed), 'Failed runs in loaded history · View Actions', 'actions')
+        if (stats.reviewRequests || (prs.length && stats.incompleteReviews)) metric((stats.incompleteReviews ? '≥' : '') + stats.reviewRequests, 'Direct reviews requested from you · View PRs', 'prs')
+        if (stats.failingChecks || (prs.length && stats.incompleteChecks)) metric((stats.incompleteChecks ? '≥' : '') + stats.failingChecks, 'PRs with failing checks · View PRs', 'prs')
+        if (prs.length && (stats.incompleteReviews || stats.incompleteChecks)) {
           var unknown = document.createElement('p'); unknown.className = 'dashboard-note'; unknown.textContent = 'Some PR status is unavailable or incomplete. Counts marked ≥ are minimums; team review requests are excluded.'; root.appendChild(unknown)
         }
+        }
+        heading('Workflow history · 14 days')
+        var historyGroup = group(), historyPanel = document.createElement('div'); historyPanel.className = 'visual-panel'; historyGroup.appendChild(historyPanel)
+        var history = bootstrap.workflowHistory
+        if (!history || !Array.isArray(history.days) || !history.days.length) {
+          empty(historyPanel, history && history.error ? 'Workflow history could not be loaded. Use Refresh to try again.' : 'Loading workflow history from GitHub…')
+        } else {
+          var historyCaption = document.createElement('p'); historyCaption.className = 'visual-caption'
+          historyCaption.textContent = 'Runs created per day · UTC · updated ' + formatWhen(history.checkedAt) + (history.error ? ' · refresh failed; showing last successful data' : '') + (history.incomplete ? ' · incomplete: GitHub returned more than 1,000 runs' : '')
+          historyPanel.appendChild(historyCaption)
+          var chart = document.createElement('div'); chart.className = 'history-chart'; chart.setAttribute('aria-hidden', 'true')
+          var max = Math.max(1, ...history.days.map(function (day) { return day.passed + day.failed + day.cancelled + day.other }))
+          history.days.forEach(function (day) {
+            var column = document.createElement('div'); column.className = 'history-column'
+            var stack = document.createElement('div'); stack.className = 'history-stack'
+            var total = day.passed + day.failed + day.cancelled + day.other
+            stack.style.height = (100 * total / max) + '%'
+            column.title = day.date + ': ' + day.passed + ' passed, ' + day.failed + ' failed, ' + day.cancelled + ' cancelled, ' + day.other + ' other'
+            ;['failed', 'other', 'cancelled', 'passed'].forEach(function (kind) { if (!day[kind]) return; var segment = document.createElement('span'); segment.className = 'history-' + kind; segment.style.height = (100 * day[kind] / total) + '%'; stack.appendChild(segment) })
+            column.appendChild(stack); chart.appendChild(column)
+          }); historyPanel.appendChild(chart)
+          var axis = document.createElement('div'); axis.className = 'history-axis'; axis.innerHTML = '<span></span><span></span>'; axis.firstChild.textContent = history.days[0].date; axis.lastChild.textContent = history.days[history.days.length - 1].date; historyPanel.appendChild(axis)
+          var legend = document.createElement('div'); legend.className = 'visual-legend'
+          ;[['passed','Passed'],['failed','Failed'],['cancelled','Cancelled'],['other','Other / active']].forEach(function (entry) { var item = document.createElement('span'), dot = document.createElement('i'); dot.className = 'run-mark history-' + entry[0]; dot.setAttribute('aria-hidden', 'true'); item.append(dot, document.createTextNode(entry[1])); legend.appendChild(item) }); historyPanel.appendChild(legend)
+          var breakdown = document.createElement('details'), summary = document.createElement('summary'); summary.textContent = 'Daily breakdown'; breakdown.appendChild(summary)
+          var table = document.createElement('table'); table.className = 'history-table'; table.innerHTML = '<thead><tr><th scope="col">UTC date</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Cancelled</th><th scope="col">Other</th></tr></thead>'
+          var body = document.createElement('tbody'); history.days.forEach(function (day) { var tr = document.createElement('tr'); [day.date, day.passed, day.failed, day.cancelled, day.other].forEach(function (value, i) { var cell = document.createElement(i ? 'td' : 'th'); if (!i) cell.scope = 'row'; cell.textContent = String(value); tr.appendChild(cell) }); body.appendChild(tr) }); table.appendChild(body); breakdown.appendChild(table); historyPanel.appendChild(breakdown)
+        }
+        var insightsLink = document.createElement('button'); insightsLink.type = 'button'; insightsLink.className = 'history-link'; insightsLink.textContent = 'View detailed insights'; insightsLink.addEventListener('click', function () { insightsReturnScroll = document.querySelector('.list-scroll').scrollTop; insightsOpen = true; showOverviewInsights(true); persistUiState() }); if (runs.length || prs.length || issues.length) historyPanel.appendChild(insightsLink)
+        if (runs.length || prs.length || issues.length) {
         heading('Insights')
+        root.lastChild.id = 'overview-insights'
         var insights = group()
         function insight(label, value) { var line = document.createElement('div'); line.className = 'insight-row'; var name = document.createElement('span'); name.textContent = label; var result = document.createElement('span'); result.textContent = value; line.append(name, result); insights.appendChild(line) }
         function resultText(period) { return period.rate == null ? 'No pass/fail results' : period.rate + '% passed (' + period.passed + '/' + (period.passed + period.failures) + ')' }
-        insight('Runs started · last 7 days', String(stats.current.total))
-        insight('Pass rate · last 7 days', resultText(stats.current))
-        insight('Pass rate · previous 7 days', resultText(stats.previous))
+        if (stats.current.total) insight('Runs started · last 7 days', String(stats.current.total))
+        if (stats.current.rate != null) insight('Pass rate · last 7 days', resultText(stats.current))
+        if (stats.previous.rate != null) insight('Pass rate · previous 7 days', resultText(stats.previous))
         var workflowStats = {}
         runs.forEach(function (run) {
           var age = Date.now() - Date.parse(run.createdAt)
@@ -2039,27 +2138,11 @@
         Object.keys(workflowStats).sort(function (a, b) { return workflowStats[b].total - workflowStats[a].total }).slice(0, 3).forEach(function (name) {
           var entry = workflowStats[name]; insight(name + ' · 14 days', entry.passed + '/' + entry.total + ' passed')
         })
-        insight('Open PRs · drafts', prs.length + ' · ' + stats.draft)
-        insight('Open issues · assigned to you', issues.length + ' · ' + (stats.assigned == null ? 'unknown' : stats.assigned))
+        if (prs.length) insight('Open PRs · drafts', prs.length + ' · ' + stats.draft)
+        if (issues.length) insight('Open issues · assigned to you', issues.length + ' · ' + (stats.assigned == null ? 'unknown' : stats.assigned))
         var coverage = document.createElement('p'); coverage.className = 'insight-hint'; coverage.textContent = 'Based on ' + runs.length + ' loaded runs (up to 100), ' + prs.length + ' open PRs and ' + issues.length + ' open issues. Periods may be incomplete. Pass rate excludes runs without a success or failure result.'; insights.appendChild(coverage)
-        heading('GitHub service')
-        var healthGroup = group(), health = bootstrap.githubHealth
-        var healthRow = document.createElement('div'); healthRow.className = 'live-health'
-        var healthDot = document.createElement('span'); healthDot.className = 'status-dot ' + (!health || health.error ? '' : health.indicator === 'none' ? 'success' : 'failure'); healthDot.setAttribute('aria-hidden', 'true')
-        var healthText = document.createElement('span'), healthTitle = document.createElement('strong'), healthMeta = document.createElement('small')
-        healthTitle.textContent = !health ? 'Service status unavailable for this host' : health.error ? 'GitHub.com status unavailable' : 'GitHub.com · ' + health.description
-        healthMeta.textContent = health && health.checkedAt ? (health.error ? 'Last successful check ' : 'Checked ') + formatWhen(health.checkedAt) : 'No service status received'
-        healthText.append(healthTitle, healthMeta); if (health && !health.error && health.incidents && health.incidents.length) { var incidents = document.createElement('small'); incidents.textContent = 'Active incidents: ' + health.incidents.join(' · '); healthText.appendChild(incidents) } healthRow.append(healthDot, healthText); healthGroup.appendChild(healthRow)
-        var activeRuns = runs.filter(function (run) { return runStatusLabel(run) === 'running' })
-        if (activeRuns.length) {
-          heading('In progress')
-          var activeGroup = group()
-          activeRuns.slice(0, 8).forEach(function (run) {
-            var jobs = bootstrap.jobsByRunId && bootstrap.jobsByRunId[run.id]
-            var progress = jobs && jobs.length ? jobs.filter(function (job) { return job.status === 'completed' }).length + ' of ' + jobs.length + ' jobs completed' : 'Job progress unavailable'
-            row(activeGroup, run.displayTitle || run.name, run.status.replace(/_/g, ' ') + ' · ' + progress + ' · started ' + formatWhen(run.createdAt), function () { openRun(run) }, 'running')
-          })
         }
+        if (runs.length) {
         heading('Recent workflow runs')
         var ci = group(), ciPanel = document.createElement('div'); ciPanel.className = 'visual-panel'; ci.appendChild(ciPanel)
         var recent = runs.slice(0, 20)
@@ -2079,10 +2162,10 @@
           var legend = document.createElement('div'); legend.className = 'visual-legend'
           ;[['success', 'passed'], ['failure', 'failed'], ['running', 'active'], ['other', 'other']].forEach(function (entry) { if (!counts[entry[0]]) return; var item = document.createElement('span'); var dot = document.createElement('i'); dot.className = 'run-mark ' + entry[0]; dot.setAttribute('aria-hidden', 'true'); item.append(dot, document.createTextNode(counts[entry[0]] + ' ' + entry[1])); legend.appendChild(item) }); ciPanel.appendChild(legend)
         }
-        heading('Pull request reviews')
-        var reviewGroup = group(), reviewPanel = document.createElement('div'); reviewPanel.className = 'visual-panel'; reviewGroup.appendChild(reviewPanel)
-        if (!prs.length) empty(reviewPanel, 'No open pull requests in the loaded items.')
-        else {
+        }
+        if (prs.length) {
+          heading('Pull request reviews')
+          var reviewGroup = group(), reviewPanel = document.createElement('div'); reviewPanel.className = 'visual-panel'; reviewGroup.appendChild(reviewPanel)
           var reviewCounts = { approved: 0, changes: 0, required: 0, unknown: 0 }
           prs.forEach(function (pr) { var decision = pr.status && pr.status.review; reviewCounts[reviewVisualStatus(decision)]++ })
           var reviewCaption = document.createElement('p'); reviewCaption.className = 'visual-caption'; reviewCaption.textContent = prs.length + ' open PRs loaded · GitHub review decision'; reviewPanel.appendChild(reviewCaption)
@@ -2094,28 +2177,20 @@
             var item = document.createElement('span'); var dot = document.createElement('i'); dot.className = 'run-mark review-' + entry[0]; dot.setAttribute('aria-hidden', 'true'); item.append(dot, document.createTextNode(count + ' ' + entry[1])); reviewLegend.appendChild(item)
           }); reviewPanel.append(bar, reviewLegend)
         }
-        heading('Needs attention')
-        var attention = group(), added = 0
-        var login = (bootstrap.viewer || '').toLowerCase()
-        prs.forEach(function (pr) {
-          if (!pr.status) return
-          if (pr.status.requested) { added++; row(attention, 'Review requested · #' + pr.number, pr.title, function () { openPr(pr) }, 'running') }
-          if (login && (pr.authorLogin || '').toLowerCase() === login && ['FAILURE', 'ERROR'].includes(pr.status.checks)) { added++; row(attention, 'Checks failing · #' + pr.number, pr.title, function () { openPr(pr) }, 'failure') }
-        })
-        issues.filter(function (issue) { return login && (issue.assignees || []).some(function (a) { return a.toLowerCase() === login }) }).forEach(function (issue) { added++; row(attention, 'Assigned to you · #' + issue.number, issue.title, function () { openIssue(issue) }) })
-        var attentionIncomplete = !bootstrap.viewer || prs.some(function (pr) { return !pr.status || pr.status.requestsPartial })
-        if (!added && !attentionIncomplete) empty(attention, 'No direct review requests or assigned issues found in the loaded items.')
-        if (attentionIncomplete) empty(attention, 'Attention status is unavailable or incomplete. Check the PR and issue lists.')
-        heading('Current branch')
-        var current = group(), branchPr = prs.find(function (pr) { return pr.headBranch === bootstrap.repo.branch && pr.headRepository && pr.headRepository.toLowerCase() === bootstrap.repo.fullName.toLowerCase() })
-        if (branchPr) row(current, '#' + branchPr.number + ' · ' + branchPr.title, prStatusText(branchPr), function () { openPr(branchPr) })
-        else empty(current, 'No open PR found in the loaded items for this branch.')
-        heading('Repository activity')
-        var activity = group()
-        var latestDefault = bootstrap.defaultBranch ? runs.find(function (run) { return run.headBranch === bootstrap.defaultBranch }) : null
-        if (latestDefault) row(activity, 'Latest workflow on ' + bootstrap.defaultBranch + ' · ' + runStatusLabel(latestDefault), latestDefault.name + ' · ' + formatWhen(latestDefault.updatedAt), function () { openRun(latestDefault) }, runStatusLabel(latestDefault) === 'failure' ? 'failure' : runStatusLabel(latestDefault) === 'success' ? 'success' : 'running')
-        else empty(activity, bootstrap.defaultBranch ? 'No recent workflow run for ' + bootstrap.defaultBranch + ' in the loaded items.' : 'Default branch status unavailable.')
         var note = document.createElement('p'); note.className = 'dashboard-note'; note.textContent = 'Up to 100 open PRs, issues and recent runs. Team review requests are not included; other status can be incomplete. PR status updated ' + (bootstrap.dashboardAt ? formatWhen(bootstrap.dashboardAt) : 'time unavailable') + (bootstrap.prRefreshError ? ' (refresh failed)' : '') + '. Actions updated ' + (bootstrap.runsAt ? formatWhen(bootstrap.runsAt) : 'time unavailable') + '.'; root.appendChild(note)
+        if (insightsOpen) showOverviewInsights(false)
+      }
+
+      function showOverviewInsights(focus) {
+        var root = document.getElementById('panel-overview')
+        var title = document.getElementById('overview-insights')
+        if (!title) { insightsOpen = false; return }
+        var content = title.nextElementSibling
+        Array.from(root.children).forEach(function (child) { child.hidden = child !== title && child !== content })
+        var back = document.createElement('button'); back.type = 'button'; back.textContent = '← Back to overview'
+        back.addEventListener('click', function () { insightsOpen = false; renderOverview(); document.querySelector('.list-scroll').scrollTop = insightsReturnScroll; persistUiState() })
+        root.insertBefore(back, title)
+        if (focus) { document.querySelector('.list-scroll').scrollTop = 0; back.focus() }
       }
 
       function runStatusLabel(run) {
@@ -2724,7 +2799,8 @@
 
       function jobGroupKey(job) {
         if (job.conclusion) return job.conclusion
-        if (job.status === 'in_progress' || job.status === 'queued') return 'in progress'
+        if (job.status === 'in_progress') return 'in progress'
+        if (job.status === 'queued') return 'queued'
         return job.status || 'unknown'
       }
 
@@ -2734,7 +2810,8 @@
           failure: 'Failed',
           cancelled: 'Cancelled',
           skipped: 'Skipped',
-          'in progress': 'In progress'
+          'in progress': 'In progress',
+          queued: 'Queued'
         }
         var name = labels[key] || key
         return name + ' (' + count + ')'
@@ -2772,22 +2849,28 @@
           '</span>'
         var meta = document.getElementById('run-detail-meta')
         meta.innerHTML =
-          metaRow('Status', label) +
+          metaRow('Status', label === 'running' ? run.status.replace(/_/g, ' ') : label) +
           metaRow('Workflow', workflowNameForRun(run)) +
-          metaRow('Started', formatWhen(run.createdAt)) +
+          metaRow('Created', formatWhen(run.createdAt)) +
           metaRow('Updated', formatWhen(run.updatedAt)) +
           metaRow('Run ID', String(run.id)) +
           (run.workflowId != null ? metaRow('Workflow ID', String(run.workflowId)) : '')
-        if (sameRenderedRun) {
+        var jobs = (bootstrap.jobsByRunId && bootstrap.jobsByRunId[String(run.id)]) || []
+        var jobsKey = JSON.stringify(jobs)
+        if (sameRenderedRun && runView.dataset.jobsKey === jobsKey) {
           persistUiState()
           renderPendingConfirmation()
           return
         }
         runView.dataset.runId = String(run.id)
-        var runSearchState = runSearchById[String(run.id)]
-        document.getElementById('run-log-query').value = runSearchState ? runSearchState.query : ''
-        var jobs = (bootstrap.jobsByRunId && bootstrap.jobsByRunId[String(run.id)]) || []
+        runView.dataset.jobsKey = jobsKey
+        if (!sameRenderedRun) {
+          var runSearchState = runSearchById[String(run.id)]
+          document.getElementById('run-log-query').value = runSearchState ? runSearchState.query : ''
+        }
         var jobsRoot = document.getElementById('run-detail-jobs')
+        var openGroups = {}
+        if (sameRenderedRun) jobsRoot.querySelectorAll('details.job-group').forEach(function (group) { openGroups[group.dataset.group] = group.open })
         var summaryEl = document.getElementById('run-detail-jobs-summary')
         jobsRoot.innerHTML = ''
         if (!jobs.length) {
@@ -2806,6 +2889,13 @@
                 return counts[k] + ' ' + k
               })
               .join(' · ')
+          var waiting = jobs.filter(function (job) { return job.status === 'queued' && !job.conclusion })
+          if (waiting.length) {
+            var notice = document.createElement('div'); notice.className = 'job-waiting'
+            var dot = document.createElement('span'); dot.className = 'status-dot running'; dot.setAttribute('aria-hidden', 'true')
+            var text = document.createElement('span'); text.textContent = 'Queued: ' + waiting.map(function (job) { return displayJobName(job.name) }).join(', ') + '. Waiting for GitHub to start; steps will appear when available.'
+            notice.append(dot, text); jobsRoot.appendChild(notice)
+          }
           var groups = {}
           jobs.forEach(function (job) {
             var k = jobGroupKey(job)
@@ -2818,7 +2908,8 @@
               var groupJobs = groups[key]
               var details = document.createElement('details')
               details.className = 'job-group'
-              details.open = key === 'failure' || key === 'in progress' || groupJobs.length <= 3
+              details.dataset.group = key
+              details.open = Object.prototype.hasOwnProperty.call(openGroups, key) ? openGroups[key] : key === 'failure' || key === 'in progress' || key === 'queued' || groupJobs.length <= 3
               var summary = document.createElement('summary')
               summary.textContent = jobGroupLabel(key, groupJobs.length)
               details.appendChild(summary)
@@ -2831,7 +2922,7 @@
                   '<span class="row-title">' +
                   escapeHtml(displayJobName(job.name)) +
                   '</span><div class="row-meta ' +
-                  runStatusClass(jLabel === 'success' ? 'success' : jLabel === 'failure' ? 'failure' : '') +
+                  runStatusClass(jLabel === 'success' ? 'success' : jLabel === 'failure' ? 'failure' : (job.status === 'queued' || job.status === 'in_progress') ? 'running' : '') +
                   '">' +
                   escapeHtml(jLabel) +
                   (job.startedAt ? ' · ' + escapeHtml(formatWhen(job.startedAt)) : '') +
@@ -2847,7 +2938,7 @@
         renderRunSearch(run.id)
         renderRunArtifacts(run.id)
         persistUiState()
-        resetDetailScroll()
+        if (!sameRenderedRun) resetDetailScroll()
       }
 
       function renderRunSearch(runId) {
@@ -3280,7 +3371,10 @@
       }
       pendingPanelAction = uiState && uiState.pendingAction || null
       var initialDetailKind = uiState && uiState.detailKind
+      var initialInsightsOpen = !!(uiState && uiState.insightsOpen)
+      insightsReturnScroll = Number(uiState && uiState.insightsReturnScroll) || 0
       setTab(['overview', 'actions', 'prs', 'issues'].includes(uiState.tab) ? uiState.tab : 'overview')
+      insightsOpen = initialInsightsOpen && activeTab === 'overview'
       if (initialDetailKind === 'run' && selectedRun != null) runDetailOpen = true
       if ((initialDetailKind === 'pr' && selectedPr != null) || (initialDetailKind === 'issue' && selectedIssue != null)) itemDetailOpen = true
       if (issueCreateOpen) {
