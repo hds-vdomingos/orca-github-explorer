@@ -1906,14 +1906,10 @@
         focusedBranch = bootstrap.repo.branch
         updateRepoLineFromOrca()
         var counts =
-          bootstrap.workflows.length +
-          ' workflows · ' +
-          bootstrap.workflowRuns.length +
-          ' runs · ' +
-          bootstrap.pullRequests.length +
-          ' PR · ' +
-          bootstrap.issues.length +
-          ' issues'
+          bootstrap.workflows.length + (bootstrap.workflows.length === 1 ? ' workflow · ' : ' workflows · ') +
+          bootstrap.workflowRuns.length + (bootstrap.workflowRuns.length === 1 ? ' run · ' : ' runs · ') +
+          bootstrap.pullRequests.length + (bootstrap.pullRequests.length === 1 ? ' PR · ' : ' PRs · ') +
+          bootstrap.issues.length + (bootstrap.issues.length === 1 ? ' issue' : ' issues')
         var refreshHint = hasActiveWorkflowRuns(bootstrap) ? ' · auto ~8s' : ' · auto ~30s'
         var statusLine =
           counts + ' · updated ' + bootstrap.generatedAt.replace('T', ' ').slice(0, 19) + refreshHint

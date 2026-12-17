@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "github-explorer",
   "name": "GitHub Explorer",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "description": "Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.",
   "engines": {
     "orca": ">=1.4.246"
@@ -77,38 +77,38 @@
   "license": "MIT",
   "cover": {
     "path": "media/cover.png",
-    "alt": "Illustrative GitHub Explorer overview showing work in progress and review requests."
+    "alt": "Overview showing a review request and a workflow in progress."
   },
   "screenshots": [
     {
       "path": "media/overview.png",
-      "alt": "Illustrative overview prioritizing active work and a pull request list.",
-      "caption": "See live status and repository insights at a glance."
+      "alt": "Pull request list with review decisions, check results and merge status.",
+      "caption": "Check review decisions and PR status."
     },
     {
       "path": "media/insights.png",
-      "alt": "Illustrative 14-day workflow history chart with a daily breakdown.",
-      "caption": "Explore workflow history and recent results."
+      "alt": "14-day chart of workflow results with a daily breakdown.",
+      "caption": "Explore workflow history."
     },
     {
       "path": "media/actions.png",
-      "alt": "Actions sidebar showing illustrative workflow runs across branches.",
-      "caption": "Scan recent workflow runs across the repository."
+      "alt": "Actions list showing running, failed and successful workflow runs.",
+      "caption": "Find a workflow run."
     },
     {
       "path": "media/run-detail.png",
-      "alt": "Failed Windows job with a step annotation and rerun controls.",
-      "caption": "Find the failing step and rerun failed jobs."
+      "alt": "Failed workflow job showing a failed step, annotation and rerun controls.",
+      "caption": "Find a failing step."
     },
     {
       "path": "media/pr-detail.png",
-      "alt": "Pull request review with changed files and a diff for the loaded commit.",
-      "caption": "Review the changed lines before commenting or merging."
+      "alt": "Pull request diff with a section for commenting on a changed line.",
+      "caption": "Review changes to a pull request."
     },
     {
       "path": "media/issue.png",
-      "alt": "Issue details with inline reply and assignment controls.",
-      "caption": "Reply to an issue or update its assignment."
+      "alt": "Issue reply form and worktree command button.",
+      "caption": "Reply to an issue or start a worktree."
     }
   ]
 }

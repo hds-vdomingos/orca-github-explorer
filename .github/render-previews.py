@@ -38,16 +38,16 @@ dataset['jobsByRunId']['80'] = [
     dict(name='Ubuntu · package checks', status='in_progress', conclusion=None)]
 views = {
     'cover': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
-    'insights': ("setTab('overview');document.querySelector('.history-chart').scrollIntoView({block:'start'});", "document.querySelectorAll('.history-column').length === 14"),
+    'insights': ("setTab('overview');document.querySelector('.history-chart').scrollIntoView({block:'center'});", "document.querySelectorAll('.history-column').length === 14"),
     'prs': ("setTab('prs');", "document.querySelectorAll('#list-prs li').length === 2"),
-    'overview': ("setTab('overview');", "document.querySelectorAll('.run-strip button').length === 6 && document.querySelector('.review-bar') !== null"),
+    'overview': ("setTab('prs');", "document.querySelectorAll('#list-prs li').length === 2"),
      'dispatch': ("setTab('actions');document.getElementById('workflow-load').click();", "document.querySelector('#dispatch-inputs select') !== null"),
     'actions': ("setTab('actions');", "document.querySelectorAll('#panel-actions li').length === 6"),
-    'issue': ("setTab('issues');enterIssueDetail(bootstrap.issues[0]);document.getElementById('issue-actions').scrollIntoView();",
+    'issue': ("setTab('issues');enterIssueDetail(bootstrap.issues[0]);document.getElementById('issue-reply-form').scrollIntoView({block:'center'});",
               "!document.getElementById('item-detail-copy').hidden && !document.getElementById('item-detail-work').hidden"),
-    'run-detail': ("enterRunDetail(bootstrap.workflowRuns[0]);requestAnimationFrame(() => document.querySelector('#run-detail-view .detail-scroll').scrollTop = 220);",
+    'run-detail': ("enterRunDetail(bootstrap.workflowRuns[0]);document.querySelector('.job-annotations').scrollIntoView({block:'center'});document.querySelector('#run-detail-view .detail-scroll').scrollTop -= 45;",
                    "document.querySelector('.job-annotations').textContent.includes('launcher.test.ts:42')"),
-    'pr-detail': ("setTab('prs');enterPrDetail(bootstrap.pullRequests[0]);await loadPrReviewContext();await new Promise(r=>setTimeout(r,10));document.getElementById('pr-review-actions').scrollIntoView();",
+    'pr-detail': ("setTab('prs');enterPrDetail(bootstrap.pullRequests[0]);await loadPrReviewContext();await new Promise(r=>setTimeout(r,10));document.getElementById('pr-diff').scrollIntoView({block:'center'});",
                   "document.querySelector('#pr-files').textContent.includes('panel.html')"),
 }
 # Use a fixed clock so the dated fixture never displays a stale-data warning.
@@ -58,14 +58,14 @@ out=repo/'media'
 out.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     for slug,headline,body in [
-        ('cover','See what needs attention.','Follow live Actions, review requests and GitHub service health in your Orca sidebar.'),
-        ('overview','See the whole workflow.','Explore live status and recent delivery insights in your Orca sidebar.'),
-        ('insights','See the bigger picture.','Explore 14 days of workflow results and open the daily breakdown.'),
-        ('dispatch','Run a workflow.','Choose the branch and inputs for a manual run, then review the dispatch.'),
-        ('actions','Follow your CI runs.','The Actions tab follows your focused worktree. Scan recent runs across branches and open one for job details.'),
-        ('issue','Reply and assign.','Reply from the sidebar, change assignees or labels, or close the issue with a reason.'),
-        ('run-detail','Find the failing step.','Open a workflow run to see the job, the step that failed, and the file and line reported by the check.'),
-        ('pr-detail','Review the change in context.','Inspect changed files and comment on a line. Reviews and merges use the commit you inspected.')]:
+        ('cover','GitHub in your sidebar','Follow a workflow run, open a pull request or check an issue from your Orca worktree.'),
+        ('overview','Open pull requests','See review decisions, checks and merge status before opening a PR.'),
+        ('insights','Workflow history','See daily results for the past 14 days. Open the breakdown for the counts.'),
+        ('dispatch','Run a workflow','Choose a branch and inputs, then review the dispatch.'),
+        ('actions','Find a workflow run','Browse runs across branches and select one to see its jobs.'),
+        ('issue','Work on an issue','Reply, change assignees or labels, and close an issue from the sidebar.'),
+        ('run-detail','Find the failing step','Open a run to see its jobs, steps and check annotations.'),
+        ('pr-detail','Review a pull request','Read changed files and comment on a line. Reviews and merges use the commit you inspected.')]:
         if sys.argv[1:] and slug not in sys.argv[1:]:
             continue
         from html import escape
@@ -80,18 +80,15 @@ with tempfile.TemporaryDirectory() as tmp:
                 if (parent.__previewCount === %d) parent.document.documentElement.dataset.preview = parent.__previewFailed ? 'failed' : 'ready';
               }, 100))
             </script></body>""" % (action, ready_check, total))
-        if slug == 'overview':
-            frames = ''.join(f'<section><iframe title="{label}" srcdoc="{escape(state_for(view, 2), quote=True)}"></iframe></section>' for view, label in [('overview', 'Overview'), ('prs', 'Pull requests')])
-            content = f'<div class="gallery-title"><h1>Live overview and pull requests</h1><p>Two sidebar views · illustrative data</p></div><div class="panels">{frames}</div>'
-            layout = """body{display:block;padding:28px 80px}.gallery-title{height:94px}.gallery-title h1{font-size:36px;margin:0 0 8px;letter-spacing:-.4px}.gallery-title p{font-size:18px;margin:0}.panels{display:flex;justify-content:center;gap:40px}section{width:540px;height:842px;padding:13px}iframe{width:320px;height:496px;transform:scale(1.6)}"""
-        else:
-            state = state_for(slug, 1)
-            content = f'<main><header>GitHub Explorer for Orca</header><h1>{headline}</h1><p>{body}</p><small>Panel preview · illustrative data</small></main><section><iframe title="{headline}" srcdoc="{escape(state,quote=True)}"></iframe></section>'
-            layout = """body{display:grid;grid-template-columns:430px 1fr;align-items:center;padding:54px;gap:45px}section{height:843px;padding:13px}iframe{width:600px;height:530px;transform:scale(1.5)}"""
+        state = state_for(slug, 1)
+        content = f'<main><header>GitHub Explorer for Orca</header><h1>{headline}</h1><p>{body}</p><small>Example data</small></main><section><iframe title="{headline}" srcdoc="{escape(state,quote=True)}"></iframe></section>'
+        layout = """body{display:grid;grid-template-columns:minmax(0,515px) 845px;justify-content:space-between;align-items:center;padding:64px;gap:48px}section{height:844px;padding:12px}iframe{width:390px;height:390px;transform:scale(2.1)}"""
+        if slug in ('cover', 'insights'):
+            layout = """body{display:grid;grid-template-columns:minmax(0,600px) 745px;justify-content:space-between;align-items:center;padding:64px;gap:48px}section{height:838px;padding:12px}iframe{width:390px;height:440px;transform:scale(1.85)}"""
         page=f'''<!doctype html><meta charset="utf-8"><style>
         *{{box-sizing:border-box}}body{{margin:0;background:#122421;color:#f8f6eb;font-family:Arial,sans-serif;height:1000px}}
-        header{{font-size:21px;color:#a5d8bb;font-weight:600}} h1{{font-family:Georgia,serif;font-weight:400;letter-spacing:-2px;font-size:64px;line-height:1.04;margin:32px 0 22px}}
-        p{{font-size:24px;line-height:1.45;color:#d1dfd4}} small{{display:block;margin-top:64px;color:#aac4b6;font-size:16px}}
+        header{{font-size:21px;color:#a5d8bb;font-weight:600}} h1{{font-family:Georgia,serif;font-weight:400;letter-spacing:-1.5px;font-size:56px;line-height:1.08;margin:26px 0 18px}}
+        p{{font-size:27px;line-height:1.4;color:#d1dfd4}} small{{display:block;margin-top:64px;color:#aac4b6;font-size:16px}}
         section{{background:#222728;border:1px solid #59736b;border-radius:13px;overflow:hidden}}
         iframe{{transform-origin:top left;border:0;display:block;background:#202426}}
         {layout}

@@ -1,62 +1,57 @@
 # GitHub Explorer for Orca
 
-Run GitHub Actions, review and merge pull requests, and manage issues from the Orca sidebar for your focused worktree.
+Keep an eye on GitHub without leaving your worktree. GitHub Explorer puts workflow runs, pull requests and issues in Orca's right sidebar. Focus a different worktree and the sidebar follows it.
 
-![Illustrative overview and pull request views in the Orca sidebar](media/overview.png)
+![The overview shows a review request and a running workflow. The data is illustrative.](media/cover.png)
 
-*Screenshots show illustrative data.*
+## Get started
 
-## What you can do
+You need Orca Desktop 1.4.246 or later, Git and the GitHub CLI on the machine running Orca.
 
-| Tab | What you can see and do |
-| --- | --- |
-| Overview | See active and failed runs, review requests, PR checks, recent workflow insights and GitHub.com service health. Select an item to inspect it; Back returns to the screen you came from. |
-| Actions | Dispatch workflows with branch-specific inputs, browse older runs, rerun or cancel runs, search run logs, and download artifacts. |
-| PRs | Read changed files, comment on diff lines, approve or request changes, and request a merge with a head-commit check, including merge queues and stacked pull requests. |
-| Issues | Create issues, reply, change assignees and labels, or close an issue. **Work on issue** prepares a worktree command for you to review and run. |
+1. In Orca, register the CLI under **Settings → General**.
+2. In a terminal, run `gh auth status`. If you are not signed in, run `gh auth login` and choose an account that can read your repository.
+3. Install the plugin:
 
-The sidebar follows the focused worktree. A folder workspace can display its single registered child Git checkout. If the folder contains multiple registered checkouts, focus the one you want to inspect. Writes are restricted to github.com and the repository displayed in the panel; PR comments, reviews, and merges are pinned to the loaded PR head commit.
+   ```sh
+   orca plugin install hds-vdomingos/orca-github-explorer
+   ```
 
-The worker keeps local snapshots for the three most recently refreshed repositories. Returning to a repository can show its last snapshot while the worker checks GitHub for changes. On a first visit, lists appear before issue discussions and workflow jobs finish loading.
+   On Linux, use `orca-ide` in place of `orca`. Review the permissions Orca prints, then run its approval command.
+4. Open a GitHub worktree in Orca and select **GitHub Explorer** in the right sidebar. The repository and branch should appear at the top. Select a run, pull request or issue to open its details; **Back** returns to the previous view.
 
-The overview is limited to loaded items, and direct review requests do not include team requests. PR status is shown only when GitHub reports it for the same head commit.
+For a folder workspace containing several Git checkouts, focus the checkout you want to inspect. A folder with one registered checkout can use that checkout directly.
 
-Issue context includes type, parent, sub-issues and blockers when GitHub makes them available. Merge requests can include open downstack pull requests; check GitHub for pending results.
+## Follow a run
 
-The worker requests up to 100 entries per list. Detailed job information and issue context are prefetched for a subset. The panel trims detail to fit Orca’s storage limit. Use the GitHub link for the full record.
+The overview shows work in progress and review requests first. Select a run to see its jobs and steps. A queued job is marked separately while it waits for GitHub; its steps appear after they become available. From the Actions tab you can run a workflow, rerun jobs, cancel a run, search logs and download artifacts.
 
-![Issue detail with copy context and worktree actions, using illustrative data](media/issue.png)
+![A failed workflow job shows the failing step and an annotation. The data is illustrative.](media/run-detail.png)
 
-[Explore recent insights](media/insights.png) · [See recent Actions](media/actions.png) · [Inspect a failed CI job](media/run-detail.png) · [Explore a pull request](media/pr-detail.png)
+The 14-day chart groups runs by their creation date in UTC. Open **Daily breakdown** for the counts, or **View detailed insights** for recent pass rates. The chart fetches up to 1,000 runs and marks incomplete or failed history. Other overview lists contain up to 100 items, so their counts and rates can be incomplete.
 
-## Live dashboard
+![The 14-day workflow chart shows daily outcomes and a link to detailed insights. The data is illustrative.](media/insights.png)
 
-The overview puts active runs and items needing attention first. Empty sections stay hidden; select an item to inspect it. Statistics and charts follow below. The 14-day UTC workflow chart fetches up to 1,000 runs and shows a daily breakdown, with incomplete or failed history labelled. History refreshes approximately every 15 minutes; the chart groups runs by their creation date. Insights compare pass rates for the last two seven-day periods and show up to three workflows over 14 days; they use only loaded runs and may be incomplete. The overview also shows GitHub.com service health and active incidents, active workflow runs and completed job counts, and PR review and check status. GitHub.com service status is shown where available. Select a run or PR to inspect its details.
+## Work with pull requests and issues
 
-While the panel is visible, the worker refreshes Actions and PR status about every 8 seconds when workflows are active and every 30 seconds otherwise. Select a run, pull request or issue to open its details; Back returns to the previous overview or list, even after the panel reloads. It slows down when the panel is hidden or a refresh fails. Issues refresh on the longer full-sync cycle. Times in the dashboard show the last successful Actions and PR updates; a failed refresh retains and labels the last known data. GitHub.com service health is checked at most once per minute. Updates are polling-based, not instantaneous.
+The PR tab shows review decisions, checks, merge state and unresolved review threads when GitHub supplies them. Open a PR to read its diff, comment on a line, submit a review or request a merge. Reviews and merges use the commit you inspected. Direct review requests appear in the overview; team requests are not included.
 
-Select **View detailed insights** to open the insights view, then **Back to overview** to return. In a run detail, a queued job is highlighted until GitHub starts it; job steps update while the detail remains open.
+The Issues tab lets you create and reply to issues, change assignees or labels, and close an issue. **Copy context** includes available relationships such as parent issues and blockers. **Work on issue** prepares a terminal command to create a worktree; review and run the command yourself.
 
+## Refreshing and access
 
-## Install and use
+While the panel is visible, Actions and PR status refresh about every 8 seconds when a workflow is active and every 30 seconds otherwise. Issue data refreshes on the longer full-sync cycle. The history chart refreshes approximately every 15 minutes. Refreshes slow down when the panel is hidden or a request fails. If a refresh fails, the panel keeps the last successful data and marks it as stale.
 
-Uses your existing GitHub CLI sign-in and caches repository details in Orca’s private plugin storage.
-
-1. Install Orca Desktop 1.4.246 or later, Git, and GitHub CLI on the computer that runs the worker. Register the Orca CLI under **Settings → General**.
-2. Run `gh auth status`. If needed, run `gh auth login` with an account that can read your repository.
-3. Run `orca plugin install hds-vdomingos/orca-github-explorer` (use `orca-ide` on Linux). Review the permissions and run the approval command Orca prints. This installs the published plugin under its stable publisher identity.
-4. Focus a worktree whose Git origin points to GitHub.com. Open **GitHub Explorer** in the sidebar and select a tab.
-
-The same archive applies to Windows, macOS, and Linux desktops supported by Orca. Verify the CLI connection with `orca status` on Windows and macOS, or `orca-ide status` on Linux.
-
-## How it uses your data
-
-The worker runs under your OS account. It reads the focused workspace, uses Git to resolve its origin, and queries the GitHub API using the active GitHub CLI credential. If that credential is unavailable, it can use a token saved in Orca’s plugin secret store. Actions dispatch/rerun/cancel, PR comments/reviews/merges, and issue create/reply/assignment/label/close actions send writes to GitHub after an explicit confirmation. Artifact downloads are saved to your Downloads folder. The plugin requests workspace access, notifications, private storage, and private secrets. It caches repository details in Orca’s plugin storage so the sidebar can refresh while it is open.
+The plugin reads the focused workspace and its Git origin, then calls GitHub using your GitHub CLI sign-in. If that is unavailable, it can use a token stored in Orca's plugin secrets. GitHub actions that change data require confirmation in the panel. Writes are limited to GitHub.com and the repository shown in the panel. The plugin also requests access to its own storage and secrets, workspace information and notifications. It caches repository details in Orca's private plugin storage; downloaded artifacts go to your Downloads folder.
 
 ## Troubleshooting
 
-If the panel stays on **Loading**, confirm the CLI status checks above, focus a GitHub worktree, and run **GitHub Explorer: Refresh now** from Orca’s command palette. Check the repository shown in the header. To diagnose missing lists, run `git remote get-url origin` in the worktree and `gh repo view` with the same account. If the last update stops advancing, use the refresh command to wake the worker.
+- **No repository shown:** focus a worktree with a GitHub `origin`. Run `git remote get-url origin` in that worktree to check it.
+- **GitHub data is missing:** run `gh auth status`, then `gh repo view` in the worktree using the same account. Make sure that account can read the repository.
+- **Data is stale:** run **GitHub Explorer: Refresh now** from Orca's command palette. If it still fails, check your connection and `orca plugin logs hds-vdomingos.github-explorer` (`orca-ide` on Linux).
+- **A job has no steps:** it may still be queued. Open the run to check its status, or follow its GitHub link for the full record. Job details are prefetched for a subset of recent runs.
 
-## License and contact
+Verify the Orca CLI connection with `orca status` (`orca-ide status` on Linux).
 
-Maintained by Vitor Domingos (vd@prt.sc). Distributed under the [MIT License](LICENSE). See the [release notes](CHANGELOG.md).
+## License
+
+[MIT](LICENSE). Maintained by Vitor Domingos (vd@prt.sc). See the [release notes](CHANGELOG.md).

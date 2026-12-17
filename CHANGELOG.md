@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.8.8 · 2026-12-17
+
+- Rewrote the setup guide and refreshed the marketplace screenshots, with larger, more readable sidebar views.
+- Corrected singular and plural counts in the sidebar.
+
 ## 0.8.7 · 2026-12-17
 
 - Put active runs and items needing attention first, and hide overview sections without relevant data.
